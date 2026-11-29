@@ -53,16 +53,12 @@ class TechnicianQuickEntryTest extends TestCase
         ];
     }
 
-    public function test_postponing_requires_a_reason_from_the_list_and_records_it(): void
+    public function test_postponing_records_the_reason_from_the_list(): void
     {
         $mr = $this->inProgressRequest();
         $reason = PostponeReason::where('name_en', 'Waiting for the agent / supplier service')->firstOrFail();
 
-        $this->actingAs($this->user('tech1'))->post("/requests/{$mr->id}/wait-parts", ['note' => 'later'])
-            ->assertSessionHasErrors('postpone_reason_id');
-        $this->assertSame(RequestStatus::InProgress, $mr->fresh()->status);
-
-        $this->post("/requests/{$mr->id}/wait-parts", ['postpone_reason_id' => $reason->id, 'note' => 'Compressor ordered'])
+        $this->actingAs($this->user('tech1'))->post("/requests/{$mr->id}/wait-parts", ['postpone_reason_id' => $reason->id, 'note' => 'Compressor ordered'])
             ->assertSessionHasNoErrors();
 
         $mr->refresh();
@@ -94,7 +90,6 @@ class TechnicianQuickEntryTest extends TestCase
         $this->getJson('/api/request-options')->assertOk()
             ->assertJsonPath('postponeReasons.0.id', $reason->id)
             ->assertJsonPath('repairActions.0.id', RepairAction::query()->ordered()->value('id'));
-        $this->postJson("/api/requests/{$mr->id}/actions/wait-parts")->assertUnprocessable()->assertJsonValidationErrors('postpone_reason_id');
         $this->postJson("/api/requests/{$mr->id}/actions/wait-parts", ['postpone_reason_id' => $reason->id])
             ->assertOk()->assertJsonPath('request.status', 'WaitingParts')
             ->assertJsonPath('request.postponeReason', $reason->localized_name);
@@ -105,15 +100,28 @@ class TechnicianQuickEntryTest extends TestCase
         $mr = $this->inProgressRequest();
         $action = RepairAction::where('name_en', 'Part replaced')->firstOrFail();
 
-        $this->actingAs($this->user('tech1'))->post("/requests/{$mr->id}/complete", $this->completion(['repair_action_id' => null]))
-            ->assertSessionHasErrors('repair_action_id');
-
-        $this->post("/requests/{$mr->id}/complete", $this->completion())->assertSessionHasNoErrors();
+        $this->actingAs($this->user('tech1'))->post("/requests/{$mr->id}/complete", $this->completion())->assertSessionHasNoErrors();
 
         $mr->refresh();
         $this->assertSame(RequestStatus::Completed, $mr->status);
         $this->assertSame($action->id, $mr->repair_action_id);
         $this->assertSame($action->localized_name, $mr->resolution_notes);
+    }
+
+    public function test_technician_can_postpone_and_complete_leaving_every_field_empty(): void
+    {
+        $mr = $this->inProgressRequest();
+
+        $this->actingAs($this->user('tech1'))->post("/requests/{$mr->id}/wait-parts")->assertSessionHasNoErrors();
+        $this->assertSame(RequestStatus::WaitingParts, $mr->fresh()->status);
+        $this->post("/requests/{$mr->id}/complete")->assertSessionHasNoErrors();
+        $this->assertSame(RequestStatus::Completed, $mr->fresh()->status);
+
+        $mobile = $this->inProgressRequest();
+        $this->user('tech1')->forceFill(['api_token' => hash('sha256', 'tech1-token')])->save();
+        $this->withToken('tech1-token');
+        $this->postJson("/api/requests/{$mobile->id}/actions/wait-parts")->assertOk()->assertJsonPath('request.status', 'WaitingParts');
+        $this->postJson("/api/requests/{$mobile->id}/complete")->assertOk()->assertJsonPath('request.status', 'Completed');
     }
 
     public function test_completion_details_are_appended_to_the_chosen_action(): void
