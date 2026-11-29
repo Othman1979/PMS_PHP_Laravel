@@ -193,7 +193,7 @@ class RequestWorkflow
                 'status_to' => $to,
                 'changed_by_id' => $by?->id,
                 'changed_at' => now(),
-                'note' => filled($note) ? trim($note) : null,
+                'note' => filled($note) ? mb_substr(trim($note), 0, 1000) : null,
             ]);
         });
 

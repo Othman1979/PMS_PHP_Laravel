@@ -72,6 +72,18 @@ class TechnicianQuickEntryTest extends TestCase
         $this->get("/requests/{$mr->id}")->assertOk()->assertSee($reason->localized_name);
     }
 
+    public function test_long_notes_fit_the_timeline_entry(): void
+    {
+        $mr = $this->inProgressRequest();
+
+        $this->actingAs($this->user('tech1'))->post("/requests/{$mr->id}/wait-parts", [
+            'postpone_reason_id' => PostponeReason::firstOrFail()->id, 'note' => str_repeat('x', 1000),
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(RequestStatus::WaitingParts, $mr->fresh()->status);
+        $this->assertSame(1000, mb_strlen($mr->timeline()->latest('id')->value('note')));
+    }
+
     public function test_mobile_postpone_uses_the_same_reason_list(): void
     {
         $mr = $this->inProgressRequest();
