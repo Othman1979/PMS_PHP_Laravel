@@ -37,6 +37,7 @@ class DashboardWidgetsTest extends TestCase
             ->assertDontSee('id="recentRows"', false)
             ->assertDontSee('id="criticalCard" class', false)
             ->assertDontSee('data-status-count="', false)
+            ->assertDontSee(__('FoodSafetySection'))
             ->assertDontSee('<canvas', false)
             ->assertDontSee('chart.umd.js', false);
     }

@@ -34,7 +34,7 @@ class Setting extends Model
     public const WIDGETS = ['counters', 'today_cards', 'recent', 'critical', 'technicians', 'status_list', 'food_safety', 'warranty', 'pm',
         'chart_trend', 'chart_status', 'chart_aging', 'chart_department'];
 
-    public const DEFAULT_WIDGETS = ['counters', 'today_cards', 'technicians', 'food_safety'];
+    public const DEFAULT_WIDGETS = ['counters', 'today_cards', 'technicians'];
 
     protected $primaryKey = 'key';
 
