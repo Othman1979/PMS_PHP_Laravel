@@ -32,6 +32,8 @@ class EquipmentController extends Controller
             'category' => EquipmentCategory::tryFrom((string) $request->query('category')),
             'status' => EquipmentStatus::tryFrom((string) $request->query('status')),
             'q' => trim((string) $request->query('q')),
+            'departmentId' => $request->integer('department_id') ?: null,
+            'departments' => Department::active()->ordered()->get(),
         ]);
     }
 
@@ -220,8 +222,10 @@ class EquipmentController extends Controller
         $category = EquipmentCategory::tryFrom((string) $request->query('category'));
         $status = EquipmentStatus::tryFrom((string) $request->query('status'));
         $q = trim((string) $request->query('q'));
+        $departmentId = $request->integer('department_id') ?: null;
 
         return Equipment::with('department')
+            ->when($departmentId, fn ($w) => $w->where('department_id', $departmentId))
             ->when($category, fn ($w) => $w->where('category', $category))
             ->when($status, fn ($w) => $w->where('status', $status))
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")

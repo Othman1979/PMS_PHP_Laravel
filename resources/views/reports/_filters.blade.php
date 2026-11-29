@@ -27,7 +27,7 @@
                 <select id="f_equipment" name="equipment_id" class="form-select form-select-sm">
                     <option value="">—</option>
                     @foreach ($equipmentList as $e)
-                        <option value="{{ $e->id }}" @selected($filters->equipmentId === $e->id)>{{ $e->code }} — {{ $e->name }}</option>
+                        <option value="{{ $e->id }}" @selected($filters->equipmentId === $e->id)>{{ $e->code }} — {{ $e->name }}{{ $e->department ? ' · '.$e->department->localized_name : '' }}</option>
                     @endforeach
                 </select>
             </div>

@@ -10,6 +10,7 @@ use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
 use App\Models\Priority;
+use App\Models\RepairAction;
 use App\Models\Setting;
 use App\Models\SparePart;
 use App\Models\User;
@@ -142,6 +143,7 @@ class AdminToolsTest extends TestCase
             'fault_type_id' => FaultType::firstOrFail()->id,
             'fault_cause_id' => FaultCause::firstOrFail()->id,
             'resolution_notes' => 'done',
+            'repair_action_id' => RepairAction::query()->value('id'),
             'cost_labor' => 0,
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->actingAs($coord)->post('/requests/bulk', ['action' => 'close', 'ids' => [$a->id]])->assertRedirect();

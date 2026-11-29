@@ -126,6 +126,12 @@
                     <tr><th>{{ __('StartedAt') }}</th><td>{{ $fmt($mr->started_at) }}</td></tr>
                     <tr><th>{{ __('CompletedAt') }}</th><td>{{ $fmt($mr->completed_at) }}</td></tr>
                     <tr><th>{{ __('Cost') }}</th><td>{{ __('CostLabor') }}: {{ number_format($mr->cost_labor, 2) }} | {{ __('CostParts') }}: {{ number_format($mr->cost_parts, 2) }} | <strong>{{ __('TotalCost') }}: {{ number_format($mr->totalCost(), 2) }}</strong></td></tr>
+                    @if ($status === S::WaitingParts && $mr->postponeReason)
+                        <tr><th>{{ __('PostponeReason') }}</th><td>{{ $mr->postponeReason->localized_name }}</td></tr>
+                    @endif
+                    @if ($mr->repairAction)
+                        <tr><th>{{ __('RepairAction') }}</th><td>{{ $mr->repairAction->localized_name }}</td></tr>
+                    @endif
                     @if ($mr->resolution_notes)
                         <tr><th>{{ __('ResolutionNotes') }}</th><td style="white-space:pre-line">{{ $mr->resolution_notes }}</td></tr>
                     @endif
@@ -304,7 +310,6 @@
                         <form action="{{ route('requests.accept-start', $mr) }}" method="post" class="mb-2" id="acceptStartForm">
                             @csrf
                             <p class="small text-muted mb-2">{{ __('AcceptAndStartHint') }}</p>
-                            <textarea name="note" class="form-control mb-2" rows="2" placeholder="{{ __('NoteOptional') }}"></textarea>
                             <button class="btn btn-warning btn-lg w-100">▶ {{ __('AcceptAndStart') }}</button>
                         </form>
                         <form action="{{ route('requests.accept', $mr) }}" method="post" class="mb-3">
@@ -317,16 +322,24 @@
                         <form action="{{ route('requests.start', $mr) }}" method="post" class="mb-3">
                             @csrf
                             <p class="small text-muted mb-2">{{ __('StartHint') }}</p>
-                            <textarea name="note" class="form-control mb-2" rows="2" placeholder="{{ __('NoteOptional') }}"></textarea>
                             <button class="btn btn-warning btn-lg w-100">{{ __('StartWork') }}</button>
                         </form>
                     @endif
 
                     @if ($isAssignedTech && $status === S::InProgress)
-                        <form action="{{ route('requests.wait-parts', $mr) }}" method="post" class="d-flex gap-2 mb-3">
+                        <form action="{{ route('requests.wait-parts', $mr) }}" method="post" class="mb-3">
                             @csrf
-                            <input name="note" class="form-control" placeholder="{{ __('NoteOptional') }}">
-                            <button class="btn btn-outline-warning text-nowrap">{{ __('WaitForParts') }}</button>
+                            @if ($postponeReasons->isNotEmpty())
+                                <label class="form-label" for="postpone_reason_id">{{ __('PostponeReason') }}</label>
+                                <select id="postpone_reason_id" name="postpone_reason_id" class="form-select mb-2" required>
+                                    <option value="">—</option>
+                                    @foreach ($postponeReasons as $reason)
+                                        <option value="{{ $reason->id }}" @selected((int) old('postpone_reason_id') === $reason->id)>{{ $reason->localized_name }}</option>
+                                    @endforeach
+                                </select>
+                            @endif
+                            <input name="note" class="form-control mb-2" maxlength="1000" placeholder="{{ __('NoteOptional') }}">
+                            <button class="btn btn-outline-warning w-100">{{ __('Postpone') }}</button>
                         </form>
                     @endif
 
@@ -504,17 +517,32 @@
                                         @endforeach
                                     </fieldset>
                                 @endif
-                                <label class="form-label" for="resolution_notes">{{ __('ResolutionNotes') }}</label>
-                                <textarea id="resolution_notes" name="resolution_notes" class="form-control" rows="3" required placeholder="{{ __('CompleteHint') }}">{{ old('resolution_notes') }}</textarea>
+                                @if ($repairActions->isNotEmpty())
+                                    <label class="form-label" for="repair_action_id">{{ __('RepairAction') }}</label>
+                                    <select id="repair_action_id" name="repair_action_id" class="form-select mb-2" required>
+                                        <option value="">—</option>
+                                        @foreach ($repairActions as $action)
+                                            <option value="{{ $action->id }}" @selected((int) old('repair_action_id') === $action->id)>{{ $action->localized_name }}</option>
+                                        @endforeach
+                                    </select>
+                                    <textarea id="resolution_notes" name="resolution_notes" class="form-control" rows="2" maxlength="2000" placeholder="{{ __('NoteOptional') }}">{{ old('resolution_notes') }}</textarea>
+                                @else
+                                    <label class="form-label" for="resolution_notes">{{ __('ResolutionNotes') }}</label>
+                                    <textarea id="resolution_notes" name="resolution_notes" class="form-control" rows="3" required placeholder="{{ __('CompleteHint') }}">{{ old('resolution_notes') }}</textarea>
+                                @endif
                             </div>
+                            <details class="mb-3" @if (old('technician_notes') || old('is_temporary_repair') || $errors->has('parts') || $errors->has('permanent_repair_due')) open @endif>
+                            <summary class="fw-semibold mb-2">{{ __('MoreDetails') }}</summary>
                             <div class="mb-2">
                                 <label class="form-label" for="technician_notes">{{ __('TechnicianNotes') }}</label>
                                 <textarea id="technician_notes" name="technician_notes" class="form-control" rows="2">{{ old('technician_notes') }}</textarea>
                             </div>
-                            <div class="mb-2">
-                                <label class="form-label" for="cost_labor">{{ __('CostLabor') }}</label>
-                                <input id="cost_labor" name="cost_labor" type="number" step="0.01" min="0" class="form-control" value="{{ old('cost_labor', 0) }}">
-                            </div>
+                            @unless ($user->isTechnician())
+                                <div class="mb-2">
+                                    <label class="form-label" for="cost_labor">{{ __('CostLabor') }}</label>
+                                    <input id="cost_labor" name="cost_labor" type="number" step="0.01" min="0" class="form-control" value="{{ old('cost_labor', 0) }}">
+                                </div>
+                            @endunless
                             <div class="form-check form-switch mb-2">
                                 <input class="form-check-input" type="checkbox" name="is_temporary_repair" value="1" id="isTemporaryRepair" @checked(old('is_temporary_repair'))>
                                 <label class="form-check-label" for="isTemporaryRepair">{{ __('TemporaryRepair') }}</label>
@@ -547,8 +575,22 @@
                                     @endif
                                 @endforeach
                             </datalist>
-                            <button type="button" class="btn btn-sm btn-outline-secondary mb-3" id="addPart">+ {{ __('AddPart') }}</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="addPart">+ {{ __('AddPart') }}</button>
+                            </details>
                             <button type="submit" class="btn btn-success btn-lg w-100">{{ __('MarkComplete') }}</button>
+                        </form>
+                    </div>
+                </div>
+            @endif
+
+            @if ($user->hasRole(Role::Admin) && in_array($status, [S::Completed, S::Closed], true))
+                <div class="card mb-3">
+                    <div class="card-header"><strong>{{ __('SetLaborCost') }}</strong></div>
+                    <div class="card-body">
+                        <form action="{{ route('requests.labor-cost', $mr) }}" method="post" class="d-flex gap-2">
+                            @csrf
+                            <input name="cost_labor" type="number" step="0.01" min="0" required class="form-control" value="{{ old('cost_labor', number_format((float) $mr->cost_labor, 2, '.', '')) }}" aria-label="{{ __('CostLabor') }}">
+                            <button class="btn btn-outline-primary text-nowrap">{{ __('Save') }}</button>
                         </form>
                     </div>
                 </div>
@@ -642,7 +684,7 @@
 
                 /* draft autosave (phone may lock / tab may close mid-form) */
                 const key = form.dataset.draftKey;
-                const fields = ['fault_type_id', 'fault_cause_id', 'resolution_notes', 'technician_notes', 'cost_labor'];
+                const fields = ['fault_type_id', 'fault_cause_id', 'repair_action_id', 'resolution_notes', 'technician_notes', 'cost_labor'];
                 const notice = document.getElementById('draftNotice');
                 function snapshot() {
                     const d = {};

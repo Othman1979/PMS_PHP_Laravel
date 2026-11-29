@@ -14,6 +14,7 @@ use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
 use App\Models\Priority;
 use App\Models\PurchaseRequest;
+use App\Models\RepairAction;
 use App\Models\SparePart;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -112,6 +113,7 @@ class CmmsWorkflowTest extends TestCase
             'fault_type_id' => FaultType::firstOrFail()->id,
             'fault_cause_id' => FaultCause::firstOrFail()->id,
             'resolution_notes' => 'تم تبديل القطعة',
+            'repair_action_id' => RepairAction::query()->value('id'),
             'cost_labor' => '10.5',
             'parts' => [['spare_part_id' => $part->id, 'quantity' => 2]],
         ])->assertRedirect()->assertSessionHasNoErrors();
@@ -139,6 +141,7 @@ class CmmsWorkflowTest extends TestCase
             'fault_type_id' => FaultType::firstOrFail()->id,
             'fault_cause_id' => FaultCause::firstOrFail()->id,
             'resolution_notes' => 'x',
+            'repair_action_id' => RepairAction::query()->value('id'),
             'parts' => [['spare_part_id' => $part->id, 'quantity' => $part->quantity + 1]],
         ])->assertSessionHasErrors('parts');
 

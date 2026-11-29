@@ -20,6 +20,14 @@
     <form method="get" class="row g-2 mb-3">
         <div class="col-auto"><input type="text" name="q" value="{{ $q }}" class="form-control" placeholder="{{ __('Search') }}"></div>
         <div class="col-auto">
+            <select name="department_id" class="form-select">
+                <option value="">{{ __('Department') }}</option>
+                @foreach ($departments as $d)
+                    <option value="{{ $d->id }}" @selected($departmentId === $d->id)>{{ $d->localized_name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-auto">
             <select name="category" class="form-select">
                 <option value="">{{ __('Category') }}</option>
                 @foreach (\App\Enums\EquipmentCategory::cases() as $c)

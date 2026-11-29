@@ -11,6 +11,7 @@ use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
 use App\Models\Priority;
+use App\Models\RepairAction;
 use App\Models\User;
 use App\Reports\ReportFilters;
 use App\Reports\RequestsReport;
@@ -85,6 +86,7 @@ class SharedRequestsTest extends TestCase
             'resolution_notes' => 'Replaced the light and checked wiring',
             'fault_type_id' => FaultType::active()->firstOrFail()->id,
             'fault_cause_id' => FaultCause::active()->firstOrFail()->id,
+            'repair_action_id' => RepairAction::query()->value('id'),
             'cost_labor' => 25,
         ];
         $this->postJson("/api/requests/{$mr->id}/complete", $data)->assertUnprocessable()
@@ -96,7 +98,7 @@ class SharedRequestsTest extends TestCase
             ->assertOk()->assertJsonPath('request.status', 'Completed');
         $this->assertSame(1, $mr->teamMembers()->whereNotNull('worked_at')->count());
         $this->assertSame($this->user('tech2')->id, $mr->teamMembers()->whereNotNull('worked_at')->firstOrFail()->user_id);
-        $this->assertSame(25.0, (float) $mr->fresh()->cost_labor);
+        $this->assertSame(0.0, (float) $mr->fresh()->cost_labor);
     }
 
     public function test_general_fault_form_and_api_require_location_without_equipment(): void

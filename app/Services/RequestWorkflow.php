@@ -12,7 +12,9 @@ use App\Models\ActivityLog;
 use App\Models\ChecklistResult;
 use App\Models\Equipment;
 use App\Models\MaintenanceRequest;
+use App\Models\PostponeReason;
 use App\Models\Priority;
+use App\Models\RepairAction;
 use App\Models\Setting;
 use App\Models\SparePart;
 use App\Models\StockMovement;
@@ -21,6 +23,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /** Maintenance request lifecycle: creation, status transitions (with timeline) and notifications. */
@@ -283,12 +286,12 @@ class RequestWorkflow
      */
     public function complete(MaintenanceRequest $request, User $by, string $resolution, ?string $technicianNotes,
         float $laborCost, array $parts, array $checklist, ?int $faultTypeId = null, ?int $faultCauseId = null,
-        bool $temporaryRepair = false, ?Carbon $permanentRepairDue = null, ?array $workedTechnicianIds = null): void
+        bool $temporaryRepair = false, ?Carbon $permanentRepairDue = null, ?array $workedTechnicianIds = null, ?int $repairActionId = null): void
     {
         $request->loadMissing('equipment');
         $foodContact = $request->equipment?->food_contact ?? false;
 
-        DB::transaction(function () use ($request, $by, $resolution, $technicianNotes, $laborCost, $parts, $checklist, $faultTypeId, $faultCauseId, $temporaryRepair, $permanentRepairDue, $foodContact, $workedTechnicianIds) {
+        DB::transaction(function () use ($request, $by, $resolution, $technicianNotes, $laborCost, $parts, $checklist, $faultTypeId, $faultCauseId, $temporaryRepair, $permanentRepairDue, $foodContact, $workedTechnicianIds, $repairActionId) {
             $current = MaintenanceRequest::lockForUpdate()->findOrFail($request->id);
             if ($by->isTechnician()) {
                 abort_unless($current->isLeadTechnician($by), 403);
@@ -354,6 +357,7 @@ class RequestWorkflow
                 'technician_notes' => $technicianNotes,
                 'fault_type_id' => $faultTypeId ?? $request->fault_type_id,
                 'fault_cause_id' => $faultCauseId,
+                'repair_action_id' => $repairActionId,
                 'cost_labor' => (float) $request->cost_labor + $laborCost,
                 'cost_parts' => (float) $request->partsUsed()->selectRaw('coalesce(sum(quantity * unit_cost_at_use), 0) as total')->value('total'),
                 'completed_at' => now(),
@@ -388,6 +392,56 @@ class RequestWorkflow
         if ($temporaryRepair && $permanentRepairDue !== null) {
             $this->createFollowUp($request, $by, $permanentRepairDue);
         }
+    }
+
+    /**
+     * Validation for postponing: one of the admin-managed reasons is required while any is active.
+     *
+     * @return array<string, mixed>
+     */
+    public static function postponeRules(): array
+    {
+        return [
+            'postpone_reason_id' => [PostponeReason::query()->active()->exists() ? 'required' : 'nullable', 'integer',
+                Rule::exists('postpone_reasons', 'id')->where('is_active', true)],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ];
+    }
+
+    /**
+     * Validation for the technician's completion summary: the action taken is picked from a list, details are optional.
+     *
+     * @return array<string, mixed>
+     */
+    public static function resolutionRules(): array
+    {
+        $hasActions = RepairAction::query()->active()->exists();
+
+        return [
+            'repair_action_id' => [$hasActions ? 'required' : 'nullable', 'integer', Rule::exists('repair_actions', 'id')->where('is_active', true)],
+            'resolution_notes' => [$hasActions ? 'nullable' : 'required', 'string', 'max:2000'],
+        ];
+    }
+
+    /** The action picked from the list followed by the technician's optional details. */
+    public static function resolutionText(?int $repairActionId, ?string $details): string
+    {
+        return self::labelledNote(RepairAction::query()->find($repairActionId)?->localized_name, $details) ?? '';
+    }
+
+    /** Postpones the work with the reason recorded on the request (for reports) and in the timeline. */
+    public function postpone(MaintenanceRequest $request, User $by, ?int $reasonId, ?string $note): void
+    {
+        $reason = PostponeReason::query()->find($reasonId);
+        $request->postpone_reason_id = $reason?->id;
+        $this->transition($request, RequestStatus::WaitingParts, $by, self::labelledNote($reason?->localized_name, $note));
+    }
+
+    private static function labelledNote(?string $label, ?string $text): ?string
+    {
+        $parts = array_values(array_filter([trim((string) $label), trim((string) $text)], fn (string $part) => $part !== ''));
+
+        return $parts === [] ? null : implode(' — ', $parts);
     }
 
     /** A temporary repair is not a fix: the permanent repair becomes its own open request due on the agreed date. */

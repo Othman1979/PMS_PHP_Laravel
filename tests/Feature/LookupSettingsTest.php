@@ -7,6 +7,7 @@ use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
 use App\Models\Priority;
+use App\Models\RepairAction;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
@@ -101,6 +102,7 @@ class LookupSettingsTest extends TestCase
         $cause = FaultCause::where('name_en', 'Manufacturing defect')->firstOrFail();
         $this->post("/requests/{$mr->id}/complete", [
             'resolution_notes' => 'done', 'fault_type_id' => $type->id, 'fault_cause_id' => $cause->id,
+            'repair_action_id' => RepairAction::query()->value('id'),
         ])->assertSessionHasNoErrors();
 
         $mr->refresh();
