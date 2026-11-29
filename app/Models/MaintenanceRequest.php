@@ -245,7 +245,8 @@ class MaintenanceRequest extends Model
     {
         match (true) {
             $user->canWatchAllRequests() => null,
-            $user->role === Role::DepartmentManager => $query->where('department_id', $user->department_id),
+            $user->role === Role::DepartmentManager => $query->where(fn (Builder $own) => $own
+                ->where('department_id', $user->department_id)->orWhere('created_by_id', $user->id)),
             $user->role === Role::Technician => $query->assignedTo($user->id),
             default => $query->where('created_by_id', $user->id),
         };
@@ -280,7 +281,7 @@ class MaintenanceRequest extends Model
     {
         return match (true) {
             $user->canWatchAllRequests() => true,
-            $user->role === Role::DepartmentManager => $this->department_id === $user->department_id,
+            $user->role === Role::DepartmentManager => $this->department_id === $user->department_id || $this->created_by_id === $user->id,
             $user->role === Role::Technician => $this->hasTechnician($user),
             default => $this->created_by_id === $user->id,
         };

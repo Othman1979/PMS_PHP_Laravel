@@ -169,6 +169,16 @@ class TechnicianQuickEntryTest extends TestCase
         $this->assertSame($equipment->department_id, MaintenanceRequest::latest('id')->firstOrFail()->department_id);
     }
 
+    public function test_department_manager_keeps_access_to_own_request_on_another_departments_equipment(): void
+    {
+        $manager = User::where('role', 'DepartmentManager')->firstOrFail();
+        $equipment = Equipment::where('department_id', '!=', $manager->department_id)->firstOrFail();
+        $mr = app(RequestWorkflow::class)->create($manager, $equipment, $equipment->department_id, 'Not cooling', Priority::default());
+
+        $this->actingAs($manager)->get("/requests/{$mr->id}")->assertOk();
+        $this->get('/requests')->assertOk()->assertSee($mr->request_number);
+    }
+
     public function test_equipment_list_filters_by_department(): void
     {
         $equipment = Equipment::firstOrFail();
