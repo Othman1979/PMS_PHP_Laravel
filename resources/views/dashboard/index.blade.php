@@ -1,3 +1,8 @@
+@php
+    $show = fn (string $widget) => in_array($widget, $widgets, true);
+    $hasSide = collect(['status_list', 'food_safety', 'warranty', 'pm'])->contains(fn ($w) => $show($w)) ;
+    $chartWidgets = array_values(array_filter($widgets, fn ($w) => str_starts_with($w, 'chart_')));
+@endphp
 <x-layouts.app :title="__('Dashboard')">
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2 class="d-flex align-items-center gap-2 mb-0">{{ __('Dashboard') }}
@@ -8,6 +13,7 @@
     <a class="btn btn-primary" href="{{ route('requests.create') }}">+ {{ __('NewRequest') }}</a>
 </div>
 
+@if ($show('counters'))
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-4 col-lg">
         <a class="text-decoration-none text-reset" href="{{ route('requests.index') }}">
@@ -66,35 +72,84 @@
         </a>
     </div>
 </div>
+@endif
 
+@if ($chartWidgets !== [])
 <div class="row g-3 mb-4">
-    <div class="col-lg-4">
-        <div class="card h-100">
-            <div class="card-header"><strong>{{ __('Trend30Days') }}</strong></div>
-            <div class="card-body"><div class="chart-box"><canvas id="chartTrend"></canvas></div></div>
+    @if ($show('chart_trend'))
+        <div class="col-md-6 col-lg">
+            <div class="card h-100">
+                <div class="card-header"><strong>{{ __('Trend30Days') }}</strong></div>
+                <div class="card-body"><div class="chart-box"><canvas id="chartTrend"></canvas></div></div>
+            </div>
         </div>
-    </div>
-    <div class="col-md-6 col-lg-3">
-        <div class="card h-100">
-            <div class="card-header"><strong>{{ __('RequestsByStatus') }}</strong></div>
-            <div class="card-body"><div class="chart-box"><canvas id="chartStatus"></canvas></div></div>
+    @endif
+    @if ($show('chart_status'))
+        <div class="col-md-6 col-lg">
+            <div class="card h-100">
+                <div class="card-header"><strong>{{ __('RequestsByStatus') }}</strong></div>
+                <div class="card-body"><div class="chart-box"><canvas id="chartStatus"></canvas></div></div>
+            </div>
         </div>
-    </div>
-    <div class="col-md-6 col-lg-5">
-        <div class="card h-100">
-            <div class="card-header"><strong>{{ __('AgingOpenRequests') }}</strong> <small class="text-muted">· {{ __('OpenByDepartment') }}</small></div>
+    @endif
+    @if ($show('chart_aging'))
+        <div class="col-md-6 col-lg">
+            <div class="card h-100">
+                <div class="card-header"><strong>{{ __('AgingOpenRequests') }}</strong></div>
+                <div class="card-body"><div class="chart-box"><canvas id="chartAging"></canvas></div></div>
+            </div>
+        </div>
+    @endif
+    @if ($show('chart_department'))
+        <div class="col-md-6 col-lg">
+            <div class="card h-100">
+                <div class="card-header"><strong>{{ __('OpenByDepartment') }}</strong></div>
+                <div class="card-body"><div class="chart-box"><canvas id="chartDept"></canvas></div></div>
+            </div>
+        </div>
+    @endif
+</div>
+@endif
+
+<div class="row g-4">
+    <div class="{{ $hasSide ? 'col-lg-8' : 'col-12' }}">
+        @if ($show('today_cards'))
+        <div class="card mb-4" data-live-reload="{{ auth()->user()->canWatchAllRequests() ? 'staff' : 'department.'.auth()->user()->department_id }}" data-live-self="*">
+            @unless (auth()->user()->canWatchAllRequests())
+                <span hidden data-live-reload="user.{{ auth()->id() }}" data-live-self="*"></span>
+            @endunless
+            <div class="card-header d-flex justify-content-between">
+                <strong>{{ __('TodayOpenRequests') }} ({{ $todayOpen->count() }})</strong>
+                <a href="{{ route('requests.index') }}">{{ __('ViewAll') }}</a>
+            </div>
             <div class="card-body">
-                <div class="row g-2">
-                    <div class="col-6"><div class="chart-box"><canvas id="chartAging"></canvas></div></div>
-                    <div class="col-6"><div class="chart-box"><canvas id="chartDept"></canvas></div></div>
+                <div class="row g-3" id="todayCards">
+                    @forelse ($todayOpen as $r)
+                        <div class="col-sm-6 col-xl-4">
+                            <div class="today-card position-relative h-100 rounded p-3" style="background:color-mix(in srgb, {{ $r->priority?->color ?? '#6c757d' }} 22%, #fff);border-inline-start:6px solid {{ $r->priority?->color ?? '#6c757d' }}">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                    <a class="fw-bold stretched-link text-reset text-nowrap" href="{{ route('requests.show', $r) }}">{{ $r->request_number }}</a>
+                                    <span class="d-flex gap-1 flex-wrap justify-content-end">
+                                        @if ($r->priority)<x-status-badge :status="$r->priority" />@endif
+                                        <x-status-badge :status="$r->status" />
+                                    </span>
+                                </div>
+                                <div class="fw-semibold mb-2" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ $r->description }}</div>
+                                <div class="small">{{ __('Department') }}: {{ $r->department?->localized_name ?? '-' }}</div>
+                                <div class="small">{{ __('Equipment') }}: {{ $r->equipment?->name ?? '-' }}</div>
+                                <div class="small">{{ __('Technician') }}: {{ $r->assignedTechnician?->full_name ?? '-' }}</div>
+                                <div class="small text-muted mt-1">{{ $r->created_at->format('H:i') }} · {{ $r->createdBy?->full_name }}</div>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="col-12 text-center text-muted">{{ __('NoData') }}</div>
+                    @endforelse
                 </div>
             </div>
         </div>
-    </div>
-</div>
+        @endif
 
-<div class="row g-4">
-    <div class="col-lg-8">
+        @if ($show('recent'))
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between">
                 <strong>{{ __('RecentRequests') }}</strong>
@@ -134,7 +189,10 @@
             </div>
         </div>
 
-        <div id="criticalCard" class="card border-danger {{ $critical->isEmpty() ? 'd-none' : '' }}">
+        @endif
+
+        @if ($show('critical'))
+        <div id="criticalCard" class="card border-danger mb-4 {{ $critical->isEmpty() ? 'd-none' : '' }}">
             <div class="card-header bg-danger text-white"><strong>{{ __('CriticalRequests') }}</strong></div>
             <ul id="criticalList" class="list-group list-group-flush">
                 @foreach ($critical as $r)
@@ -145,9 +203,28 @@
                 @endforeach
             </ul>
         </div>
+        @endif
+
+        @if ($show('technicians') && $technicianLoad->isNotEmpty())
+            <div class="card mb-4">
+                <div class="card-header"><strong>{{ __('TechnicianWorkload') }}</strong></div>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>{{ __('Technician') }}</th><th>{{ __('Status_Assigned') }}</th><th>{{ __('Status_InProgress') }}</th><th>{{ __('Status_WaitingParts') }}</th><th>{{ __('Total') }}</th></tr></thead>
+                        <tbody>
+                            @foreach ($technicianLoad as $row)
+                                <tr><td>{{ $row['name'] }}</td><td>{{ $row['waiting'] }}</td><td>{{ $row['inProgress'] }}</td><td>{{ $row['postponed'] }}</td><td class="fw-semibold">{{ $row['total'] }}</td></tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
     </div>
 
+    @if ($hasSide)
     <div class="col-lg-4">
+        @if ($show('status_list'))
         <div class="card mb-4">
             <div class="card-header"><strong>{{ __('RequestsByStatus') }}</strong></div>
             <ul class="list-group list-group-flush">
@@ -159,8 +236,9 @@
                 @endforeach
             </ul>
         </div>
+        @endif
 
-        @if ($foodSafety !== null)
+        @if ($foodSafety !== null && $show('food_safety'))
             @php $fsTotal = array_sum($foodSafety); @endphp
             <div class="card mb-4 {{ $fsTotal > 0 ? 'border-danger' : '' }}">
                 <div class="card-header d-flex justify-content-between align-items-center {{ $fsTotal > 0 ? 'bg-danger text-white' : '' }}">
@@ -185,6 +263,7 @@
             </div>
         @endif
 
+        @if ($show('warranty'))
         <div class="card mb-4">
             <div class="card-header"><strong>{{ __('WarrantyExpiring') }}</strong></div>
             <ul class="list-group list-group-flush">
@@ -199,6 +278,9 @@
             </ul>
         </div>
 
+        @endif
+
+        @if ($show('pm'))
         <div class="card">
             <div class="card-header"><strong>{{ __('UpcomingPM') }}</strong></div>
             <ul class="list-group list-group-flush">
@@ -212,10 +294,13 @@
                 @endforelse
             </ul>
         </div>
+        @endif
     </div>
+    @endif
 </div>
 
 <x-slot:scripts>
+@if ($charts !== null)
 <script src="{{ asset('lib/chartjs/chart.umd.js') }}"></script>
 <script>
 (function () {
@@ -227,7 +312,7 @@
     const statusColors = { New: '#1c2b45', UnderReview: '#6c757d', Assigned: '#6610f2', Accepted: '#20c997', InProgress: '#fd7e14', WaitingParts: '#dc3545', Completed: '#198754', Reopened: '#ffc107', Closed: '#343a40', Cancelled: '#adb5bd' };
     const T = @js(['created' => __('Created'), 'completed' => __('Completed'), 'open' => __('OpenRequests')]);
 
-    new Chart(document.getElementById('chartTrend'), {
+    document.getElementById('chartTrend') && new Chart(document.getElementById('chartTrend'), {
         type: 'line',
         data: { labels: C.trend.labels, datasets: [
             { label: T.created, data: C.trend.created, borderColor: '#1c2b45', backgroundColor: 'rgba(13,110,253,.12)', fill: true, tension: .3, pointRadius: 2 },
@@ -236,18 +321,17 @@
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', rtl } }, scales: { x: { reverse: rtl, ticks: { maxTicksLimit: 8 } }, y: { beginAtZero: true, ticks: { precision: 0 }, position: rtl ? 'right' : 'left' } } }
     });
 
-    const countsFromDom = () => Object.fromEntries(Array.from(document.querySelectorAll('[data-status-count]')).map(el => [el.dataset.statusCount, parseInt(el.textContent, 10) || 0]));
     const statusData = byStatus => C.status.keys.map(k => byStatus[k] || 0);
-    const statusChart = new Chart(document.getElementById('chartStatus'), {
+    const statusChart = document.getElementById('chartStatus') && new Chart(document.getElementById('chartStatus'), {
         type: 'doughnut',
-        data: { labels: C.status.labels, datasets: [{ data: statusData(countsFromDom()), backgroundColor: C.status.keys.map(k => statusColors[k] || '#999') }] },
+        data: { labels: C.status.labels, datasets: [{ data: statusData(@js($stats['byStatus'])), backgroundColor: C.status.keys.map(k => statusColors[k] || '#999') }] },
         options: { responsive: true, maintainAspectRatio: false, cutout: '60%', plugins: { legend: { display: false } } }
     });
     window.CmmsCharts = {
-        status(byStatus) { statusChart.data.datasets[0].data = statusData(byStatus); statusChart.update(); }
+        status(byStatus) { if (!statusChart) return; statusChart.data.datasets[0].data = statusData(byStatus); statusChart.update(); }
     };
 
-    new Chart(document.getElementById('chartAging'), {
+    document.getElementById('chartAging') && new Chart(document.getElementById('chartAging'), {
         type: 'bar',
         data: { labels: C.aging.labels, datasets: [{ label: T.open, data: C.aging.values, backgroundColor: ['#198754', '#1c2b45', '#fd7e14', '#dc3545'] }] },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { reverse: rtl }, y: { beginAtZero: true, ticks: { precision: 0 }, position: rtl ? 'right' : 'left' } } }
@@ -269,13 +353,14 @@
         if (lines.length > 2) { let t = lines[1]; while (t && !fits(t + '…')) t = t.slice(0, -1); lines.length = 2; lines[1] = t + '…'; }
         return lines;
     };
-    new Chart(document.getElementById('chartDept'), {
+    document.getElementById('chartDept') && new Chart(document.getElementById('chartDept'), {
         type: 'bar',
         data: { labels: C.departments.labels, datasets: [{ label: T.open, data: C.departments.values, backgroundColor: palette }] },
         options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 }, reverse: rtl }, y: { position: rtl ? 'right' : 'left', ticks: { callback: wrapLabel } } } }
     });
 })();
 </script>
+@endif
 <script>
 (function () {
     const T = @js(['newRequest' => __('NewRequest'), 'updated' => __('RequestUpdated'), 'view' => __('ViewDetails'), 'live' => __('Live'), 'offline' => __('Offline')]);
@@ -323,6 +408,7 @@
 
     function upsertRow(d) {
         const tbody = document.getElementById('recentRows');
+        if (!tbody) return;
         tbody.querySelector('.empty-row')?.remove();
         let tr = document.getElementById('req-' + d.id);
         if (!tr) {
@@ -353,6 +439,7 @@
     function upsertCritical(d) {
         const card = document.getElementById('criticalCard');
         const list = document.getElementById('criticalList');
+        if (!card || !list) return;
         let li = document.getElementById('crit-' + d.id);
         const active = d.priorityCritical && d.status !== 'Closed' && d.status !== 'Cancelled';
         if (!active) {

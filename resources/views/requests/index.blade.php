@@ -1,5 +1,5 @@
 <x-layouts.app :title="__('Requests')">
-    <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex justify-content-between align-items-center mb-3" data-live-reload="{{ auth()->user()->canWatchAllRequests() ? 'staff' : (auth()->user()->isTechnician() ? 'technician.'.auth()->id() : 'department.'.auth()->user()->department_id) }}" data-live-self="*">
         <h2>{{ $title }}</h2>
         <a class="btn btn-primary" href="{{ route('requests.create') }}">+ {{ __('NewRequest') }}</a>
     </div>
@@ -149,7 +149,7 @@
     function toggleTech() { tech.classList.toggle('d-none', action.value !== 'assign'); tech.required = action.value === 'assign'; }
     document.getElementById('requestRows').addEventListener('change', e => { if (e.target.classList.contains('row-check')) refresh(); });
     all.addEventListener('change', () => { document.querySelectorAll('.row-check').forEach(c => { c.checked = all.checked; }); refresh(); });
-    document.getElementById('bulkClear').addEventListener('click', () => { document.querySelectorAll('.row-check').forEach(c => { c.checked = false; }); all.checked = false; refresh(); });
+    document.getElementById('bulkClear').addEventListener('click', () => { document.querySelectorAll('.row-check').forEach(c => { c.checked = false; }); all.checked = false; form.reset(); toggleTech(); refresh(); });
     action.addEventListener('change', toggleTech);
     form.addEventListener('submit', e => { if (!confirm(@js(__('AreYouSure')))) e.preventDefault(); });
     toggleTech();

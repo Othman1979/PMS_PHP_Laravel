@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -28,6 +29,7 @@ class SettingController extends Controller
             'escalateOverdue' => Setting::bool(Setting::ESCALATE_OVERDUE, true),
             'backupKeep' => (int) Setting::get(Setting::BACKUP_KEEP, '14'),
             'archiveDays' => Setting::archiveDays(),
+            'widgets' => Setting::dashboardWidgets(),
             'backups' => $backups,
         ]);
     }
@@ -37,12 +39,15 @@ class SettingController extends Controller
         $data = $request->validate([
             'archive_days' => ['required', 'integer', 'min:1', 'max:3650'],
             'backup_keep' => ['required', 'integer', 'min:1', 'max:365'],
+            'dashboard_widgets' => ['nullable', 'array'],
+            'dashboard_widgets.*' => [Rule::in(Setting::WIDGETS)],
         ]);
 
         Setting::set(Setting::AUTO_ASSIGN, $request->boolean('auto_assign') ? '1' : '0');
         Setting::set(Setting::ESCALATE_OVERDUE, $request->boolean('escalate_overdue') ? '1' : '0');
         Setting::set(Setting::BACKUP_KEEP, (string) $data['backup_keep']);
         Setting::set(Setting::ARCHIVE_DAYS, (string) $data['archive_days']);
+        Setting::set(Setting::DASHBOARD_WIDGETS, implode(',', array_intersect(Setting::WIDGETS, $data['dashboard_widgets'] ?? [])));
         ActivityLog::record('settings_updated', null, sprintf('auto_assign=%d escalate_overdue=%d backup_keep=%d',
             $request->boolean('auto_assign'), $request->boolean('escalate_overdue'), $data['backup_keep']));
 
