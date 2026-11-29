@@ -236,7 +236,8 @@ object Api {
     suspend fun options(): RequestOptions {
         val json = requiredGet("/api/request-options")
         return RequestOptions(json.options("priorities"), json.getInt("defaultPriorityId"), json.options("faultTypes"), json.options("faultCauses"),
-            json.options("departments"), json.optInt("defaultDepartmentId").takeIf { it > 0 })
+            json.options("departments"), json.optInt("defaultDepartmentId").takeIf { it > 0 },
+            json.options("repairActions"), json.options("postponeReasons"))
     }
 
     suspend fun request(id: Int): CmmsRequest = mapRequest(requiredGet("/api/requests/$id").getJSONObject("request"))

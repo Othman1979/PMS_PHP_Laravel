@@ -154,7 +154,7 @@ fun TaskDetailScreen(request: CmmsRequest, onBack: () -> Unit, onLogout: () -> U
             item { DetailsCard(current) }
             if (current.team.size > 1) item { TeamCard(current) }
             if (current.attachments.isNotEmpty()) item { AttachmentsCard(current) }
-            item { ActionsCard(current, busy, submit) }
+            item { ActionsCard(current, options, busy, submit) }
             if (current.isLead && (current.status == ReqStatus.InProgress || current.status == ReqStatus.WaitingParts) && options != null) {
                 item(key = "complete-${current.id}") { CompleteCard(current, options!!, busy, submit) }
             }
@@ -308,7 +308,7 @@ private fun TeamCard(request: CmmsRequest) {
 }
 
 @Composable
-private fun ActionsCard(request: CmmsRequest, busy: Boolean, submit: SubmitAction) {
+private fun ActionsCard(request: CmmsRequest, options: RequestOptions?, busy: Boolean, submit: SubmitAction) {
     if (!request.isLead) {
         CmmsCard {
             Text(s("LeadControlsWorkflow"), fontSize = 13.sp, color = CmmsMuted)
@@ -321,6 +321,8 @@ private fun ActionsCard(request: CmmsRequest, busy: Boolean, submit: SubmitActio
         return
     }
     var note by remember { mutableStateOf("") }
+    var postponeReason by remember(request.id) { mutableStateOf<Int?>(null) }
+    val reasons = options?.postponeReasons.orEmpty()
     CmmsCard {
         SectionTitle(s("Actions"))
         Spacer(Modifier.height(8.dp))
@@ -358,10 +360,19 @@ private fun ActionsCard(request: CmmsRequest, busy: Boolean, submit: SubmitActio
                 Text(s("StartHint"), fontSize = 11.5.sp, color = CmmsMuted, modifier = Modifier.padding(top = 6.dp))
             }
             ReqStatus.InProgress -> {
+                if (reasons.isNotEmpty()) {
+                    CmmsDropdown(
+                        label = "${s("PostponeReason")} *",
+                        options = reasons.map { "${it.id} · ${it.label}" },
+                        selected = reasons.firstOrNull { it.id == postponeReason }?.let { "${it.id} · ${it.label}" },
+                        onSelect = { postponeReason = it.substringBefore(" · ").toInt() },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 CmmsButton(
-                    text = s("WaitForParts"),
-                    onClick = { submit("actions/wait-parts", JSONObject().put("note", note)) {} },
-                    enabled = !busy,
+                    text = s("Postpone"),
+                    onClick = { submit("actions/wait-parts", JSONObject().put("postpone_reason_id", postponeReason).put("note", note)) { note = "" } },
+                    enabled = !busy && (reasons.isEmpty() || postponeReason != null),
                     icon = CmmsIcons.Package,
                     bg = CmmsOrange,
                     modifier = Modifier.fillMaxWidth(),
@@ -401,7 +412,8 @@ private fun ActionsCard(request: CmmsRequest, busy: Boolean, submit: SubmitActio
 private fun CompleteCard(request: CmmsRequest, options: RequestOptions, busy: Boolean, submit: SubmitAction) {
     var resolution by rememberSaveable(request.id) { mutableStateOf("") }
     var techNotes by rememberSaveable(request.id) { mutableStateOf("") }
-    var labor by rememberSaveable(request.id) { mutableStateOf("0.00") }
+    var repairAction by rememberSaveable(request.id) { mutableStateOf<Int?>(null) }
+    var showMore by rememberSaveable(request.id) { mutableStateOf(false) }
     var tempRepair by rememberSaveable(request.id) { mutableStateOf(false) }
     var permDue by rememberSaveable(request.id) { mutableStateOf("") }
     var faultType by rememberSaveable(request.id) { mutableStateOf<Int?>(null) }
@@ -465,17 +477,33 @@ private fun CompleteCard(request: CmmsRequest, options: RequestOptions, busy: Bo
         )
         Spacer(Modifier.height(10.dp))
 
-        Text("${s("ResolutionNotes")} *", fontSize = 11.sp, color = CmmsMuted, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(4.dp))
-        CmmsField(value = resolution, onValue = { resolution = it }, placeholder = s("ResolutionNotes"), singleLine = false, minHeight = 72.dp)
+        val actions = options.repairActions
+        if (actions.isNotEmpty()) {
+            CmmsDropdown(
+                label = "${s("RepairAction")} *",
+                options = actions.map { "${it.id} · ${it.label}" },
+                selected = actions.firstOrNull { it.id == repairAction }?.let { "${it.id} · ${it.label}" },
+                onSelect = { repairAction = it.substringBefore(" · ").toInt() },
+            )
+            Spacer(Modifier.height(8.dp))
+            CmmsField(value = resolution, onValue = { resolution = it }, placeholder = s("NoteOptional"), singleLine = false, minHeight = 48.dp)
+        } else {
+            Text("${s("ResolutionNotes")} *", fontSize = 11.sp, color = CmmsMuted, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(4.dp))
+            CmmsField(value = resolution, onValue = { resolution = it }, placeholder = s("ResolutionNotes"), singleLine = false, minHeight = 72.dp)
+        }
+        Spacer(Modifier.height(10.dp))
+        CmmsOutlineButton(
+            text = (if (showMore) "▾ " else "▸ ") + s("MoreDetails"),
+            onClick = { showMore = !showMore },
+            color = CmmsPrimary,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (showMore) {
         Spacer(Modifier.height(8.dp))
         Text(s("TechnicianNotes"), fontSize = 11.sp, color = CmmsMuted, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(4.dp))
         CmmsField(value = techNotes, onValue = { techNotes = it }, placeholder = s("TechnicianNotes"), singleLine = false, minHeight = 56.dp)
-        Spacer(Modifier.height(8.dp))
-        Text(s("CostLabor"), fontSize = 11.sp, color = CmmsMuted, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(4.dp))
-        CmmsField(value = labor, onValue = { labor = it }, placeholder = "0.00")
         Spacer(Modifier.height(10.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -524,17 +552,18 @@ private fun CompleteCard(request: CmmsRequest, options: RequestOptions, busy: Bo
                 partQuery = ""
             }, icon = CmmsIcons.Plus)
         }
+        }
         Spacer(Modifier.height(14.dp))
         CmmsButton(
             text = s(if (busy) "Loading" else "MarkComplete"),
-            enabled = !busy && resolution.isNotBlank() && (request.team.size <= 1 || workers.isNotEmpty()),
+            enabled = !busy && (if (actions.isNotEmpty()) repairAction != null else resolution.isNotBlank()) && (request.team.size <= 1 || workers.isNotEmpty()),
             onClick = {
                 val parts = JSONArray()
                 addedParts.forEach { (id, qty) -> parts.put(JSONObject().put("spare_part_id", id).put("quantity", qty)) }
                 val check = JSONObject()
                 request.checklist.forEach { check.put(it.id.toString(), it.id in checked.value) }
                 submit("complete", JSONObject().put("resolution_notes", resolution).put("technician_notes", techNotes)
-                    .put("cost_labor", labor).put("fault_type_id", faultType).put("fault_cause_id", faultCause)
+                    .put("repair_action_id", repairAction).put("fault_type_id", faultType).put("fault_cause_id", faultCause)
                     .put("is_temporary_repair", tempRepair).put("permanent_repair_due", if (tempRepair) permDue else null)
                     .put("worked_technician_ids", JSONArray(workers.toList().ifEmpty { listOf(Session.userId) }))
                     .put("parts", parts).put("check", check)) {}
