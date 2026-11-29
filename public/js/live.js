@@ -78,9 +78,14 @@
 
     /* ---- generic "reload this page when its request changes" ---- */
     function dirtyForm() {
-        return [...document.querySelectorAll('textarea, input[type=text], input[type=search], input[type=number], input[type=file]')]
-            .some(el => (el.type === 'file' ? el.files.length > 0 : el.value.trim() !== (el.defaultValue ?? '').trim())
-                && el.form && !el.form.classList.contains('live-ignore'));
+        const changed = el => {
+            if (el.type === 'file') return el.files.length > 0;
+            if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+            if (el.tagName === 'SELECT') return [...el.options].some(o => o.selected !== o.defaultSelected);
+            return el.value.trim() !== (el.defaultValue ?? '').trim();
+        };
+        return [...document.querySelectorAll('textarea, select, input[type=text], input[type=search], input[type=number], input[type=file], input[type=checkbox], input[type=radio]')]
+            .some(el => changed(el) && el.form && !el.form.classList.contains('live-ignore'));
     }
     function wireReloads() {
         const els = document.querySelectorAll('[data-live-reload]');
