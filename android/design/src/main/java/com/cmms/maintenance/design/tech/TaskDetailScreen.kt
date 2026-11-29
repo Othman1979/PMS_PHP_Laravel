@@ -372,7 +372,7 @@ private fun ActionsCard(request: CmmsRequest, options: RequestOptions?, busy: Bo
                 CmmsButton(
                     text = s("Postpone"),
                     onClick = { submit("actions/wait-parts", JSONObject().put("postpone_reason_id", postponeReason).put("note", note)) { note = "" } },
-                    enabled = !busy && (reasons.isEmpty() || postponeReason != null),
+                    enabled = !busy,
                     icon = CmmsIcons.Package,
                     bg = CmmsOrange,
                     modifier = Modifier.fillMaxWidth(),
@@ -556,7 +556,7 @@ private fun CompleteCard(request: CmmsRequest, options: RequestOptions, busy: Bo
         Spacer(Modifier.height(14.dp))
         CmmsButton(
             text = s(if (busy) "Loading" else "MarkComplete"),
-            enabled = !busy && (if (actions.isNotEmpty()) repairAction != null else resolution.isNotBlank()) && (request.team.size <= 1 || workers.isNotEmpty()),
+            enabled = !busy && (request.team.size <= 1 || workers.isNotEmpty()),
             onClick = {
                 val parts = JSONArray()
                 addedParts.forEach { (id, qty) -> parts.put(JSONObject().put("spare_part_id", id).put("quantity", qty)) }

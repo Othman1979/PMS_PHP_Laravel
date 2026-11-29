@@ -191,8 +191,8 @@ class RequestsController extends Controller
             $mr = $this->lockedAssignment($request, $maintenanceRequest);
             abort_unless(in_array($mr->status, [RequestStatus::InProgress, RequestStatus::WaitingParts], true), 409, __('Error_StateChanged'));
             $data = $request->validate([
-                'fault_type_id' => [FaultType::active()->exists() ? 'required' : 'nullable', Rule::exists('fault_types', 'id')->where('is_active', true)],
-                'fault_cause_id' => [FaultCause::active()->exists() ? 'required' : 'nullable', Rule::exists('fault_causes', 'id')->where('is_active', true)],
+                'fault_type_id' => ['nullable', Rule::exists('fault_types', 'id')->where('is_active', true)],
+                'fault_cause_id' => ['nullable', Rule::exists('fault_causes', 'id')->where('is_active', true)],
                 ...RequestWorkflow::resolutionRules(),
                 'worked_technician_ids' => ['nullable', 'array', 'min:1', 'max:100'],
                 'worked_technician_ids.*' => ['required', 'integer', 'distinct'],

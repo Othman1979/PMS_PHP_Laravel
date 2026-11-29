@@ -402,24 +402,22 @@ class RequestWorkflow
     public static function postponeRules(): array
     {
         return [
-            'postpone_reason_id' => [PostponeReason::query()->active()->exists() ? 'required' : 'nullable', 'integer',
+            'postpone_reason_id' => ['nullable', 'integer',
                 Rule::exists('postpone_reasons', 'id')->where('is_active', true)],
             'note' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
     /**
-     * Validation for the technician's completion summary: the action taken is picked from a list, details are optional.
+     * Validation for the technician's completion summary: the action and details are both optional.
      *
      * @return array<string, mixed>
      */
     public static function resolutionRules(): array
     {
-        $hasActions = RepairAction::query()->active()->exists();
-
         return [
-            'repair_action_id' => [$hasActions ? 'required' : 'nullable', 'integer', Rule::exists('repair_actions', 'id')->where('is_active', true)],
-            'resolution_notes' => [$hasActions ? 'nullable' : 'required', 'string', 'max:2000'],
+            'repair_action_id' => ['nullable', 'integer', Rule::exists('repair_actions', 'id')->where('is_active', true)],
+            'resolution_notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
 
