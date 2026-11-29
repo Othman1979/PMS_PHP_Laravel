@@ -35,6 +35,8 @@ class DashboardWidgetsTest extends TestCase
             ->assertSee('id="stat-open"', false)
             ->assertSee('id="todayCards"', false)
             ->assertDontSee('id="recentRows"', false)
+            ->assertDontSee('id="criticalCard" class', false)
+            ->assertDontSee('data-status-count="', false)
             ->assertDontSee('<canvas', false)
             ->assertDontSee('chart.umd.js', false);
     }
