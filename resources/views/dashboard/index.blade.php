@@ -285,11 +285,10 @@
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', rtl } }, scales: { x: { reverse: rtl, ticks: { maxTicksLimit: 8 } }, y: { beginAtZero: true, ticks: { precision: 0 }, position: rtl ? 'right' : 'left' } } }
     });
 
-    const countsFromDom = () => Object.fromEntries(Array.from(document.querySelectorAll('[data-status-count]')).map(el => [el.dataset.statusCount, parseInt(el.textContent, 10) || 0]));
     const statusData = byStatus => C.status.keys.map(k => byStatus[k] || 0);
     const statusChart = document.getElementById('chartStatus') && new Chart(document.getElementById('chartStatus'), {
         type: 'doughnut',
-        data: { labels: C.status.labels, datasets: [{ data: statusData(countsFromDom()), backgroundColor: C.status.keys.map(k => statusColors[k] || '#999') }] },
+        data: { labels: C.status.labels, datasets: [{ data: statusData(@js($stats['byStatus'])), backgroundColor: C.status.keys.map(k => statusColors[k] || '#999') }] },
         options: { responsive: true, maintainAspectRatio: false, cutout: '60%', plugins: { legend: { display: false } } }
     });
     window.CmmsCharts = {
