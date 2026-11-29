@@ -149,7 +149,7 @@
     function toggleTech() { tech.classList.toggle('d-none', action.value !== 'assign'); tech.required = action.value === 'assign'; }
     document.getElementById('requestRows').addEventListener('change', e => { if (e.target.classList.contains('row-check')) refresh(); });
     all.addEventListener('change', () => { document.querySelectorAll('.row-check').forEach(c => { c.checked = all.checked; }); refresh(); });
-    document.getElementById('bulkClear').addEventListener('click', () => { document.querySelectorAll('.row-check').forEach(c => { c.checked = false; }); all.checked = false; refresh(); });
+    document.getElementById('bulkClear').addEventListener('click', () => { document.querySelectorAll('.row-check').forEach(c => { c.checked = false; }); all.checked = false; form.reset(); toggleTech(); refresh(); });
     action.addEventListener('change', toggleTech);
     form.addEventListener('submit', e => { if (!confirm(@js(__('AreYouSure')))) e.preventDefault(); });
     toggleTech();
