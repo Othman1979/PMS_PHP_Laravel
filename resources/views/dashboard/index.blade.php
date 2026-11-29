@@ -113,6 +113,39 @@
 
 <div class="row g-4">
     <div class="{{ $hasSide ? 'col-lg-8' : 'col-12' }}">
+        @if ($show('today_cards'))
+        <div class="card mb-4" data-live-reload="{{ auth()->user()->canWatchAllRequests() ? 'staff' : 'department.'.auth()->user()->department_id }}" data-live-self="*">
+            <div class="card-header d-flex justify-content-between">
+                <strong>{{ __('TodayOpenRequests') }} ({{ $todayOpen->count() }})</strong>
+                <a href="{{ route('requests.index') }}">{{ __('ViewAll') }}</a>
+            </div>
+            <div class="card-body">
+                <div class="row g-3" id="todayCards">
+                    @forelse ($todayOpen as $r)
+                        <div class="col-sm-6 col-xl-4">
+                            <div class="today-card position-relative h-100 rounded p-3" style="background:color-mix(in srgb, {{ $r->priority?->color ?? '#6c757d' }} 22%, #fff);border-inline-start:6px solid {{ $r->priority?->color ?? '#6c757d' }}">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                    <a class="fw-bold stretched-link text-reset text-nowrap" href="{{ route('requests.show', $r) }}">{{ $r->request_number }}</a>
+                                    <span class="d-flex gap-1 flex-wrap justify-content-end">
+                                        @if ($r->priority)<x-status-badge :status="$r->priority" />@endif
+                                        <x-status-badge :status="$r->status" />
+                                    </span>
+                                </div>
+                                <div class="fw-semibold mb-2" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ $r->description }}</div>
+                                <div class="small">{{ __('Department') }}: {{ $r->department?->localized_name ?? '-' }}</div>
+                                <div class="small">{{ __('Equipment') }}: {{ $r->equipment?->name ?? '-' }}</div>
+                                <div class="small">{{ __('Technician') }}: {{ $r->assignedTechnician?->full_name ?? '-' }}</div>
+                                <div class="small text-muted mt-1">{{ $r->created_at->format('H:i') }} · {{ $r->createdBy?->full_name }}</div>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="col-12 text-center text-muted">{{ __('NoData') }}</div>
+                    @endforelse
+                </div>
+            </div>
+        </div>
+        @endif
+
         @if ($show('recent'))
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between">

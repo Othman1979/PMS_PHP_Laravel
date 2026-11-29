@@ -903,5 +903,7 @@
     "Widget_chart_trend": "Chart: last 30 days",
     "Widget_chart_status": "Chart: by status",
     "Widget_chart_aging": "Chart: age of open requests",
-    "Widget_chart_department": "Chart: open by department"
+    "Widget_chart_department": "Chart: open by department",
+    "Widget_today_cards": "Today's open request cards",
+    "TodayOpenRequests": "Today's open requests"
 }

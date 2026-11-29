@@ -911,5 +911,7 @@
     "Widget_chart_trend": "رسم: آخر 30 يوماً",
     "Widget_chart_status": "رسم: حسب الحالة",
     "Widget_chart_aging": "رسم: عمر الطلبات المفتوحة",
-    "Widget_chart_department": "رسم: المفتوح حسب القسم"
+    "Widget_chart_department": "رسم: المفتوح حسب القسم",
+    "Widget_today_cards": "بطاقات طلبات اليوم غير المغلقة",
+    "TodayOpenRequests": "طلبات اليوم غير المغلقة"
 }

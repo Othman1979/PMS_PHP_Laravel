@@ -31,10 +31,10 @@ class Setting extends Model
     public const DASHBOARD_WIDGETS = 'dashboard_widgets';
 
     /** Dashboard sections the admin can show or hide, in display order. */
-    public const WIDGETS = ['counters', 'recent', 'critical', 'technicians', 'status_list', 'food_safety', 'warranty', 'pm',
+    public const WIDGETS = ['counters', 'today_cards', 'recent', 'critical', 'technicians', 'status_list', 'food_safety', 'warranty', 'pm',
         'chart_trend', 'chart_status', 'chart_aging', 'chart_department'];
 
-    public const DEFAULT_WIDGETS = ['counters', 'recent', 'critical', 'technicians', 'status_list', 'food_safety'];
+    public const DEFAULT_WIDGETS = ['counters', 'today_cards', 'critical', 'technicians', 'status_list', 'food_safety'];
 
     protected $primaryKey = 'key';
 

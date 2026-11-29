@@ -33,7 +33,8 @@ class DashboardWidgetsTest extends TestCase
         $this->actingAs($this->user('admin'))->get('/')
             ->assertOk()
             ->assertSee('id="stat-open"', false)
-            ->assertSee('id="recentRows"', false)
+            ->assertSee('id="todayCards"', false)
+            ->assertDontSee('id="recentRows"', false)
             ->assertDontSee('<canvas', false)
             ->assertDontSee('chart.umd.js', false);
     }
@@ -63,6 +64,24 @@ class DashboardWidgetsTest extends TestCase
             'backup_keep' => 14,
             'dashboard_widgets' => ['bogus'],
         ])->assertSessionHasErrors('dashboard_widgets.0');
+    }
+
+    public function test_today_cards_show_only_todays_requests_that_are_not_closed(): void
+    {
+        $employee = $this->user('employee');
+        $create = fn (string $text) => app(RequestWorkflow::class)->create($employee, null, $employee->department_id, $text, Priority::default(), location: 'Kitchen');
+        $open = $create('Fryer not heating');
+        $create('Door handle loose')->update(['status' => RequestStatus::Closed]);
+        $create('Old leak')->forceFill(['created_at' => now()->subDay()])->save();
+
+        $this->actingAs($this->user('admin'))->get('/')
+            ->assertOk()
+            ->assertSee(__('TodayOpenRequests'))
+            ->assertSee($open->request_number)
+            ->assertSee('Fryer not heating')
+            ->assertSee($open->priority->color, false)
+            ->assertDontSee('Door handle loose')
+            ->assertDontSee('Old leak');
     }
 
     public function test_technician_workload_table_counts_open_requests_per_technician(): void
