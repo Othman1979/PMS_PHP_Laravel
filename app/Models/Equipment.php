@@ -48,6 +48,12 @@ class Equipment extends Model
         ];
     }
 
+    /** Name plus owning department, so same-named equipment in different departments can be told apart. */
+    public function labelWithDepartment(): string
+    {
+        return $this->department ? $this->name.' · '.$this->department->localized_name : $this->name;
+    }
+
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);

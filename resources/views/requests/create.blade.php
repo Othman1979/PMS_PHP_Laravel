@@ -17,7 +17,7 @@
                     <select id="equipment_id" name="equipment_id" class="form-select">
                         <option value="">{{ __('OtherNoEquipment') }}</option>
                         @foreach ($equipment as $e)
-                            <option value="{{ $e->id }}" data-department="{{ $e->department_id }}" data-food="{{ $e->isFoodSafetyRelevant() ? 1 : 0 }}" @selected((int) old('equipment_id', $selectedEquipment) === $e->id)>{{ $e->code }} - {{ $e->name }}</option>
+                            <option value="{{ $e->id }}" data-department="{{ $e->department_id }}" data-food="{{ $e->isFoodSafetyRelevant() ? 1 : 0 }}" @selected((int) old('equipment_id', $selectedEquipment) === $e->id)>{{ $e->code }} - {{ $e->name }}{{ $e->department ? ' · '.$e->department->localized_name : '' }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -60,4 +60,32 @@
             </form>
         </div>
     </div>
+
+    <x-slot:scripts>
+        <script>
+            (() => {
+                const department = document.getElementById('department_id');
+                const equipment = document.getElementById('equipment_id');
+                if (!department || !equipment) return;
+                const filter = () => {
+                    for (const option of equipment.options) {
+                        if (!option.dataset.department) continue;
+                        const hidden = option.dataset.department !== department.value;
+                        option.hidden = hidden;
+                        option.disabled = hidden;
+                    }
+                    const chosen = equipment.selectedOptions[0];
+                    if (chosen && chosen.disabled) equipment.value = '';
+                };
+                department.addEventListener('change', filter);
+                equipment.addEventListener('change', () => {
+                    const chosen = equipment.selectedOptions[0];
+                    if (chosen && chosen.dataset.department) department.value = chosen.dataset.department;
+                });
+                const preselected = equipment.selectedOptions[0];
+                if (preselected && preselected.dataset.department) department.value = preselected.dataset.department;
+                filter();
+            })();
+        </script>
+    </x-slot:scripts>
 </x-layouts.app>

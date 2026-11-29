@@ -14,11 +14,13 @@ use App\Http\Controllers\MaintenanceRequestController;
 use App\Http\Controllers\ManifestController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PasswordController;
+use App\Http\Controllers\PostponeReasonController;
 use App\Http\Controllers\PreventiveMaintenanceController;
 use App\Http\Controllers\PriorityController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\PushController;
 use App\Http\Controllers\QuickRequestController;
+use App\Http\Controllers\RepairActionController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\SparePartController;
@@ -83,6 +85,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/{maintenanceRequest}/wait-parts', 'waitParts')->name('wait-parts');
         Route::post('/{maintenanceRequest}/resume', 'resume')->name('resume');
         Route::post('/{maintenanceRequest}/complete', 'complete')->name('complete');
+        Route::post('/{maintenanceRequest}/labor-cost', 'laborCost')->name('labor-cost')->middleware('role:Admin');
         Route::post('/{maintenanceRequest}/confirm', 'confirm')->name('confirm');
         Route::post('/{maintenanceRequest}/close', 'close')->name('close')->middleware('can:requests.close');
         Route::post('/{maintenanceRequest}/release', 'release')->name('release')->middleware('can:requests.release');
@@ -182,6 +185,8 @@ Route::middleware('auth')->group(function () {
         Route::resource('priorities', PriorityController::class)->except('show');
         Route::resource('fault-types', FaultTypeController::class)->except('show');
         Route::resource('fault-causes', FaultCauseController::class)->except('show');
+        Route::resource('repair-actions', RepairActionController::class)->except('show');
+        Route::resource('postpone-reasons', PostponeReasonController::class)->except('show');
         Route::controller(SettingController::class)->prefix('settings')->name('settings.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::put('/', 'update')->name('update');

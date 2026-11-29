@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'request_number', 'equipment_id', 'department_id', 'created_by_id', 'description', 'location', 'priority_id', 'fault_type_id', 'fault_cause_id', 'status',
+    'request_number', 'equipment_id', 'department_id', 'created_by_id', 'description', 'location', 'priority_id', 'fault_type_id', 'fault_cause_id', 'postpone_reason_id', 'repair_action_id', 'status',
     'assigned_technician_id', 'assigned_at', 'due_at', 'escalated_at', 'accepted_at', 'started_at', 'completed_at', 'closed_at',
     'is_under_warranty', 'is_preventive', 'preventive_maintenance_plan_id', 'cost_labor', 'cost_parts',
     'resolution_notes', 'technician_notes', 'department_confirmation',
@@ -77,6 +77,16 @@ class MaintenanceRequest extends Model
     public function faultCause(): BelongsTo
     {
         return $this->belongsTo(FaultCause::class);
+    }
+
+    public function postponeReason(): BelongsTo
+    {
+        return $this->belongsTo(PostponeReason::class);
+    }
+
+    public function repairAction(): BelongsTo
+    {
+        return $this->belongsTo(RepairAction::class);
     }
 
     public function createdBy(): BelongsTo
@@ -235,7 +245,8 @@ class MaintenanceRequest extends Model
     {
         match (true) {
             $user->canWatchAllRequests() => null,
-            $user->role === Role::DepartmentManager => $query->where('department_id', $user->department_id),
+            $user->role === Role::DepartmentManager => $query->where(fn (Builder $own) => $own
+                ->where('department_id', $user->department_id)->orWhere('created_by_id', $user->id)),
             $user->role === Role::Technician => $query->assignedTo($user->id),
             default => $query->where('created_by_id', $user->id),
         };
@@ -270,7 +281,7 @@ class MaintenanceRequest extends Model
     {
         return match (true) {
             $user->canWatchAllRequests() => true,
-            $user->role === Role::DepartmentManager => $this->department_id === $user->department_id,
+            $user->role === Role::DepartmentManager => $this->department_id === $user->department_id || $this->created_by_id === $user->id,
             $user->role === Role::Technician => $this->hasTechnician($user),
             default => $this->created_by_id === $user->id,
         };

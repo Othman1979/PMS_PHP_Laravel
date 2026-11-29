@@ -13,7 +13,9 @@ use App\Models\Equipment;
 use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
+use App\Models\PostponeReason;
 use App\Models\Priority;
+use App\Models\RepairAction;
 use App\Models\SparePart;
 use App\Models\User;
 use App\Services\FileUploadService;
@@ -164,7 +166,7 @@ class MaintenanceRequestController extends Controller
             'departments' => Department::query()->where('is_active', true)
                 ->when($user->role === Role::Employee && $user->department_id, fn ($q) => $q->whereKey($user->department_id))
                 ->get(),
-            'equipment' => Equipment::query()->where('status', '!=', EquipmentStatus::OutOfService)->orderBy('code')->get(),
+            'equipment' => Equipment::query()->with('department')->where('status', '!=', EquipmentStatus::OutOfService)->orderBy('code')->get(),
             'selectedEquipment' => $request->integer('equipment_id') ?: null,
             'defaultDepartment' => $user->department_id,
             'priorities' => Priority::activeOrdered(),
@@ -193,10 +195,11 @@ class MaintenanceRequestController extends Controller
             abort(403);
         }
 
+        $equipment = isset($data['equipment_id']) ? Equipment::find($data['equipment_id']) : null;
         $maintenanceRequest = $this->workflow->create(
             $user,
-            isset($data['equipment_id']) ? Equipment::find($data['equipment_id']) : null,
-            (int) $data['department_id'],
+            $equipment,
+            $equipment?->department_id ?? (int) $data['department_id'],
             trim($data['description']),
             Priority::findOrFail($data['priority_id']),
             $request->file('files', []),
@@ -214,7 +217,7 @@ class MaintenanceRequestController extends Controller
         abort_unless($maintenanceRequest->isVisibleTo($user), 403);
 
         $maintenanceRequest->load([
-            'equipment', 'department', 'createdBy', 'assignedTechnician', 'attachments', 'priority', 'faultType', 'faultCause',
+            'equipment', 'department', 'createdBy', 'assignedTechnician', 'attachments', 'priority', 'faultType', 'faultCause', 'postponeReason', 'repairAction',
             'timeline' => fn ($q) => $q->with('changedBy')->orderBy('changed_at')->orderBy('id'),
             'teamMembers.user',
             'partsUsed.sparePart', 'checklistResults.checklistItem', 'plan.checklist.items',
@@ -238,6 +241,8 @@ class MaintenanceRequestController extends Controller
             'checklist' => $maintenanceRequest->plan?->checklist,
             'faultTypes' => FaultType::query()->active()->ordered()->get(),
             'faultCauses' => FaultCause::query()->active()->ordered()->get(),
+            'repairActions' => RepairAction::query()->active()->ordered()->get(),
+            'postponeReasons' => PostponeReason::query()->active()->ordered()->get(),
         ]);
     }
 
@@ -353,8 +358,9 @@ class MaintenanceRequestController extends Controller
     public function waitParts(Request $request, MaintenanceRequest $maintenanceRequest): RedirectResponse
     {
         $this->authorizeTechnician($request, $maintenanceRequest);
+        $data = $request->validate(RequestWorkflow::postponeRules());
         if ($maintenanceRequest->status === RequestStatus::InProgress) {
-            $this->workflow->transition($maintenanceRequest, RequestStatus::WaitingParts, $request->user(), $this->note($request));
+            $this->workflow->postpone($maintenanceRequest, $request->user(), $data['postpone_reason_id'] ?? null, $data['note'] ?? null);
         }
 
         return $this->back($maintenanceRequest);
@@ -382,7 +388,7 @@ class MaintenanceRequestController extends Controller
         $data = $request->validate([
             'fault_type_id' => [$hasTypes ? 'required' : 'nullable', Rule::exists('fault_types', 'id')->where('is_active', true)],
             'fault_cause_id' => [$hasCauses ? 'required' : 'nullable', Rule::exists('fault_causes', 'id')->where('is_active', true)],
-            'resolution_notes' => ['required', 'string', 'max:2000'],
+            ...RequestWorkflow::resolutionRules(),
             'worked_technician_ids' => ['nullable', 'array', 'min:1', 'max:100'],
             'worked_technician_ids.*' => ['required', 'integer', 'distinct'],
             'technician_notes' => ['nullable', 'string', 'max:2000'],
@@ -409,15 +415,33 @@ class MaintenanceRequestController extends Controller
             ];
         }
 
+        $repairActionId = isset($data['repair_action_id']) ? (int) $data['repair_action_id'] : null;
+        $laborCost = $request->user()->isTechnician() ? 0.0 : (float) ($data['cost_labor'] ?? 0);
         $this->workflow->complete($maintenanceRequest->load(['equipment', 'plan', 'assignedTechnician']), $request->user(),
-            trim($data['resolution_notes']), $data['technician_notes'] ?? null, (float) ($data['cost_labor'] ?? 0), $parts, $checklist,
+            RequestWorkflow::resolutionText($repairActionId, $data['resolution_notes'] ?? null), $data['technician_notes'] ?? null, $laborCost, $parts, $checklist,
             isset($data['fault_type_id']) ? (int) $data['fault_type_id'] : null,
             isset($data['fault_cause_id']) ? (int) $data['fault_cause_id'] : null,
             $request->boolean('is_temporary_repair'),
             $request->boolean('is_temporary_repair') ? Carbon::parse($data['permanent_repair_due']) : null,
-            $data['worked_technician_ids'] ?? null);
+            $data['worked_technician_ids'] ?? null,
+            $repairActionId);
 
         return $this->back($maintenanceRequest);
+    }
+
+    /** Labor cost is kept off the technician's completion form; the admin records it afterwards. */
+    public function laborCost(Request $request, MaintenanceRequest $maintenanceRequest): RedirectResponse
+    {
+        $data = $request->validate(['cost_labor' => ['required', 'numeric', 'min:0', 'max:9999999']]);
+        if ($maintenanceRequest->status === RequestStatus::Cancelled) {
+            return $this->back($maintenanceRequest);
+        }
+
+        $maintenanceRequest->update(['cost_labor' => $data['cost_labor']]);
+        ActivityLog::record('request_labor_cost', $maintenanceRequest,
+            $maintenanceRequest->request_number.': '.number_format((float) $data['cost_labor'], 2));
+
+        return $this->back($maintenanceRequest)->with('ok', __('Saved'));
     }
 
     /** Post-maintenance release sign-off for food-contact equipment (manager / food-safety officer / admin). */

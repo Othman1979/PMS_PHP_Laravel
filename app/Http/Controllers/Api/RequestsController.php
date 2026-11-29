@@ -10,7 +10,9 @@ use App\Models\Equipment;
 use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
+use App\Models\PostponeReason;
 use App\Models\Priority;
+use App\Models\RepairAction;
 use App\Models\SparePart;
 use App\Services\FileUploadService;
 use App\Services\RequestWorkflow;
@@ -72,6 +74,8 @@ class RequestsController extends Controller
                 ->get(['id', 'name_en as en', 'name_ar as ar']),
             'faultTypes' => FaultType::active()->ordered()->get(['id', 'name_en as en', 'name_ar as ar']),
             'faultCauses' => FaultCause::active()->ordered()->get(['id', 'name_en as en', 'name_ar as ar']),
+            'repairActions' => RepairAction::active()->ordered()->get(['id', 'name_en as en', 'name_ar as ar']),
+            'postponeReasons' => PostponeReason::active()->ordered()->get(['id', 'name_en as en', 'name_ar as ar']),
         ]);
     }
 
@@ -105,11 +109,13 @@ class RequestsController extends Controller
     public function show(Request $request, MaintenanceRequest $maintenanceRequest): JsonResponse
     {
         abort_unless($maintenanceRequest->isVisibleTo($request->user()), 403);
-        $mr = $maintenanceRequest->load(['timeline.changedBy', 'attachments', 'plan.checklist.items', 'partsUsed.sparePart']);
+        $mr = $maintenanceRequest->load(['timeline.changedBy', 'attachments', 'plan.checklist.items', 'partsUsed.sparePart', 'postponeReason', 'repairAction']);
         $data = TasksController::taskPayload($mr);
         $data['costLabor'] = $mr->cost_labor;
         $data['costParts'] = $mr->cost_parts;
         $data['resolution'] = $mr->resolution_notes;
+        $data['repairAction'] = $mr->repairAction?->localized_name;
+        $data['postponeReason'] = $mr->status === RequestStatus::WaitingParts ? $mr->postponeReason?->localized_name : null;
         $data['phone'] = $mr->createdBy?->phone;
         $data['canManageWorkflow'] = $mr->isLeadTechnician($request->user());
         $data['timeline'] = $mr->timeline->sortByDesc('id')->values()->map(fn ($entry) => [
@@ -132,9 +138,9 @@ class RequestsController extends Controller
 
     public function action(Request $request, MaintenanceRequest $maintenanceRequest, string $action): JsonResponse
     {
-        $data = $request->validate(['note' => ['nullable', 'string', 'max:1000']]);
-        DB::transaction(function () use ($request, $maintenanceRequest, $action, $data) {
+        DB::transaction(function () use ($request, $maintenanceRequest, $action) {
             $mr = $this->lockedAssignment($request, $maintenanceRequest);
+            $data = $request->validate($action === 'wait-parts' ? RequestWorkflow::postponeRules() : ['note' => ['nullable', 'string', 'max:1000']]);
             [$from, $to] = match ($action) {
                 'accept', 'accept-start' => [RequestStatus::Assigned, RequestStatus::Accepted],
                 'start' => [RequestStatus::Accepted, RequestStatus::InProgress],
@@ -148,7 +154,11 @@ class RequestsController extends Controller
             if ($to === RequestStatus::InProgress) {
                 $mr->started_at ??= now();
             }
-            $this->workflow->transition($mr, $to, $request->user(), $data['note'] ?? null);
+            if ($action === 'wait-parts') {
+                $this->workflow->postpone($mr, $request->user(), $data['postpone_reason_id'] ?? null, $data['note'] ?? null);
+            } else {
+                $this->workflow->transition($mr, $to, $request->user(), $data['note'] ?? null);
+            }
             if ($action === 'accept-start') {
                 $mr->started_at ??= now();
                 $this->workflow->transition($mr, RequestStatus::InProgress, $request->user());
@@ -183,7 +193,7 @@ class RequestsController extends Controller
             $data = $request->validate([
                 'fault_type_id' => [FaultType::active()->exists() ? 'required' : 'nullable', Rule::exists('fault_types', 'id')->where('is_active', true)],
                 'fault_cause_id' => [FaultCause::active()->exists() ? 'required' : 'nullable', Rule::exists('fault_causes', 'id')->where('is_active', true)],
-                'resolution_notes' => ['required', 'string', 'max:2000'],
+                ...RequestWorkflow::resolutionRules(),
                 'worked_technician_ids' => ['nullable', 'array', 'min:1', 'max:100'],
                 'worked_technician_ids.*' => ['required', 'integer', 'distinct'],
                 'technician_notes' => ['nullable', 'string', 'max:2000'],
@@ -206,13 +216,15 @@ class RequestsController extends Controller
             foreach ($mr->plan?->checklist?->items ?? [] as $item) {
                 $checklist[$item->id] = ['compliant' => $request->boolean('check.'.$item->id), 'note' => $data['check_note'][$item->id] ?? null];
             }
-            $this->workflow->complete($mr, $request->user(), trim($data['resolution_notes']), $data['technician_notes'] ?? null,
-                (float) ($data['cost_labor'] ?? 0), $parts, $checklist,
+            $repairActionId = isset($data['repair_action_id']) ? (int) $data['repair_action_id'] : null;
+            $this->workflow->complete($mr, $request->user(), RequestWorkflow::resolutionText($repairActionId, $data['resolution_notes'] ?? null),
+                $data['technician_notes'] ?? null, $request->user()->isTechnician() ? 0.0 : (float) ($data['cost_labor'] ?? 0), $parts, $checklist,
                 isset($data['fault_type_id']) ? (int) $data['fault_type_id'] : null,
                 isset($data['fault_cause_id']) ? (int) $data['fault_cause_id'] : null,
                 $request->boolean('is_temporary_repair'),
                 $request->boolean('is_temporary_repair') ? Carbon::parse($data['permanent_repair_due']) : null,
-                $data['worked_technician_ids'] ?? null);
+                $data['worked_technician_ids'] ?? null,
+                $repairActionId);
         });
 
         return $this->show($request, $maintenanceRequest->fresh());

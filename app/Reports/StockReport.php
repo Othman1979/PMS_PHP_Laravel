@@ -51,7 +51,7 @@ class StockReport extends Report
     public function rows(ReportFilters $filters): Collection
     {
         return StockMovement::query()
-            ->with(['sparePart', 'user', 'goodsReceipt', 'maintenanceRequest.equipment', 'maintenanceRequest.department'])
+            ->with(['sparePart', 'user', 'goodsReceipt', 'maintenanceRequest.equipment.department', 'maintenanceRequest.department'])
             ->when($filters->from, fn (Builder $q) => $q->where('date', '>=', $filters->from->startOfDay()))
             ->when($filters->to, fn (Builder $q) => $q->where('date', '<=', $filters->to->endOfDay()))
             ->when($filters->sparePartId, fn (Builder $q) => $q->where('spare_part_id', $filters->sparePartId))
@@ -73,7 +73,7 @@ class StockReport extends Report
                 'balance_after' => (int) $m->balance_after,
                 'request_number' => $m->maintenanceRequest?->request_number,
                 'request_url' => $m->maintenanceRequest ? route('requests.show', $m->maintenanceRequest) : null,
-                'equipment' => $m->maintenanceRequest?->equipment?->name ?? '-',
+                'equipment' => $m->maintenanceRequest?->equipment?->labelWithDepartment() ?? '-',
                 'department' => $m->maintenanceRequest?->department?->localized_name ?? '-',
                 'receipt' => $m->goodsReceipt?->number ?? '-',
                 'user' => $m->user?->full_name ?? '-',

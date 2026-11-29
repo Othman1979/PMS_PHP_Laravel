@@ -118,6 +118,8 @@
                     <x-nav-item route="priorities.index" :label="__('Priorities')" icon="flag" active="priorities.*" />
                     <x-nav-item route="fault-types.index" :label="__('FaultTypes')" icon="bolt" active="fault-types.*" />
                     <x-nav-item route="fault-causes.index" :label="__('FaultCauses')" icon="search" active="fault-causes.*" />
+                    <x-nav-item route="repair-actions.index" :label="__('RepairActions')" icon="checklist" active="repair-actions.*" />
+                    <x-nav-item route="postpone-reasons.index" :label="__('PostponeReasons')" icon="calendar" active="postpone-reasons.*" />
                     <x-nav-item route="settings.index" :label="__('GeneralSettings')" icon="settings" active="settings.*" />
                 @endif
             @endif
