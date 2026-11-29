@@ -115,6 +115,9 @@
     <div class="{{ $hasSide ? 'col-lg-8' : 'col-12' }}">
         @if ($show('today_cards'))
         <div class="card mb-4" data-live-reload="{{ auth()->user()->canWatchAllRequests() ? 'staff' : 'department.'.auth()->user()->department_id }}" data-live-self="*">
+            @unless (auth()->user()->canWatchAllRequests())
+                <span hidden data-live-reload="user.{{ auth()->id() }}" data-live-self="*"></span>
+            @endunless
             <div class="card-header d-flex justify-content-between">
                 <strong>{{ __('TodayOpenRequests') }} ({{ $todayOpen->count() }})</strong>
                 <a href="{{ route('requests.index') }}">{{ __('ViewAll') }}</a>
