@@ -896,5 +896,20 @@
     "SetLaborCost": "تسجيل تكلفة العمالة",
     "Error_PickRepairAction": "اختر الإجراء المتخذ أو اكتب وصفه.",
     "EquipmentOfDepartment": "معدات القسم المختار",
-    "Activity_request_labor_cost": "تسجيل تكلفة عمالة"
+    "Activity_request_labor_cost": "تسجيل تكلفة عمالة",
+    "DashboardWidgets": "عناصر لوحة التحكم",
+    "DashboardWidgetsHint": "اختر ما يظهر في لوحة التحكم للجميع. كل مستخدم يرى فقط الطلبات المسموحة له.",
+    "TechnicianWorkload": "حمل العمل على الفنيين",
+    "Widget_counters": "العدادات",
+    "Widget_recent": "جدول أحدث الطلبات",
+    "Widget_critical": "الطلبات الحرجة",
+    "Widget_technicians": "جدول حمل العمل على الفنيين",
+    "Widget_status_list": "الطلبات حسب الحالة (قائمة)",
+    "Widget_food_safety": "سلامة الغذاء",
+    "Widget_warranty": "الضمانات القريبة من الانتهاء",
+    "Widget_pm": "الصيانة الوقائية القادمة",
+    "Widget_chart_trend": "رسم: آخر 30 يوماً",
+    "Widget_chart_status": "رسم: حسب الحالة",
+    "Widget_chart_aging": "رسم: عمر الطلبات المفتوحة",
+    "Widget_chart_department": "رسم: المفتوح حسب القسم"
 }

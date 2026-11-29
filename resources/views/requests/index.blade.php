@@ -1,5 +1,5 @@
 <x-layouts.app :title="__('Requests')">
-    <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex justify-content-between align-items-center mb-3" data-live-reload="{{ auth()->user()->canWatchAllRequests() ? 'staff' : (auth()->user()->isTechnician() ? 'technician.'.auth()->id() : 'department.'.auth()->user()->department_id) }}" data-live-self="*">
         <h2>{{ $title }}</h2>
         <a class="btn btn-primary" href="{{ route('requests.create') }}">+ {{ __('NewRequest') }}</a>
     </div>

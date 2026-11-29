@@ -888,5 +888,20 @@
     "SetLaborCost": "Set labor cost",
     "Error_PickRepairAction": "Choose the action taken or describe it.",
     "EquipmentOfDepartment": "Equipment of the selected department",
-    "Activity_request_labor_cost": "Labor cost set"
+    "Activity_request_labor_cost": "Labor cost set",
+    "DashboardWidgets": "Dashboard sections",
+    "DashboardWidgetsHint": "Choose what appears on the dashboard for everyone. Each user still sees only the requests they are allowed to see.",
+    "TechnicianWorkload": "Technician workload",
+    "Widget_counters": "Counters",
+    "Widget_recent": "Latest requests table",
+    "Widget_critical": "Critical requests",
+    "Widget_technicians": "Technician workload table",
+    "Widget_status_list": "Requests by status (list)",
+    "Widget_food_safety": "Food safety",
+    "Widget_warranty": "Warranty expiring",
+    "Widget_pm": "Upcoming preventive maintenance",
+    "Widget_chart_trend": "Chart: last 30 days",
+    "Widget_chart_status": "Chart: by status",
+    "Widget_chart_aging": "Chart: age of open requests",
+    "Widget_chart_department": "Chart: open by department"
 }

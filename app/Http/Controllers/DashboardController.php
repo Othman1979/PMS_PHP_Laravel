@@ -10,11 +10,13 @@ use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\MaintenanceRequest;
 use App\Models\PreventiveMaintenancePlan;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -36,8 +38,12 @@ class DashboardController extends Controller
 
         $user = $request->user();
         $with = ['equipment', 'department', 'assignedTechnician', 'priority', 'teamMembers.user', 'createdBy'];
+        $widgets = Setting::dashboardWidgets();
+        $hasCharts = array_filter($widgets, fn (string $w) => str_starts_with($w, 'chart_')) !== [];
 
         return view('dashboard.index', [
+            'widgets' => $widgets,
+            'technicianLoad' => in_array('technicians', $widgets, true) ? $this->technicianLoad($user) : collect(),
             'stats' => $this->counters($user),
             'recent' => MaintenanceRequest::with($with)->visibleTo($user)->latest()->latest('id')->take(8)->get(),
             'critical' => MaintenanceRequest::with($with)->visibleTo($user)
@@ -52,7 +58,41 @@ class DashboardController extends Controller
                 ->where('next_due_date', '<=', today()->addDays(14))
                 ->orderBy('next_due_date')->take(10)->get(),
             'now' => now()->toIso8601String(),
-            'charts' => $this->charts($user),
+            'charts' => $hasCharts ? $this->charts($user) : null,
+        ]);
+    }
+
+    /** Open requests per lead technician, split by stage. */
+    private function technicianLoad(User $user): Collection
+    {
+        $rows = MaintenanceRequest::query()->visibleTo($user)
+            ->whereNotNull('assigned_technician_id')
+            ->whereNotIn('status', RequestStatus::closedValues())
+            ->selectRaw('assigned_technician_id, status, count(*) as c')
+            ->groupBy('assigned_technician_id', 'status')->toBase()->get();
+        $names = User::query()->whereIn('id', $rows->pluck('assigned_technician_id')->unique())->pluck('full_name', 'id');
+
+        return $rows->groupBy('assigned_technician_id')->map(function ($group, $id) use ($names) {
+            $by = $group->pluck('c', 'status')->map(fn ($c) => (int) $c);
+
+            return [
+                'name' => $names[$id] ?? '-',
+                'waiting' => $by->only([RequestStatus::Assigned->value, RequestStatus::Accepted->value, RequestStatus::Reopened->value])->sum(),
+                'inProgress' => (int) ($by[RequestStatus::InProgress->value] ?? 0),
+                'postponed' => (int) ($by[RequestStatus::WaitingParts->value] ?? 0),
+                'total' => $by->sum(),
+            ];
+        })->sortByDesc('total')->values();
+    }
+
+    /** Polled by pages when WebSockets are unavailable: ids of visible requests changed since `since`. */
+    public function changes(Request $request): JsonResponse
+    {
+        $since = $request->date('since') ?? now()->subMinute();
+
+        return response()->json([
+            'ids' => MaintenanceRequest::query()->visibleTo($request->user())->where('updated_at', '>', $since)->limit(50)->pluck('id'),
+            'now' => now()->toIso8601String(),
         ]);
     }
 

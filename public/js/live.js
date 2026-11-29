@@ -86,6 +86,26 @@
         const els = document.querySelectorAll('[data-live-reload]');
         if (!els.length) return;
         let pending = false;
+        if (!echo && cfg && cfg.changesUrl) {
+            let since = cfg.now || new Date().toISOString();
+            setInterval(async () => {
+                if (document.hidden || pending) return;
+                try {
+                    const res = await fetch(cfg.changesUrl + '?since=' + encodeURIComponent(since), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+                    if (!res.ok) return;
+                    const j = await res.json();
+                    since = j.now;
+                    const id = j.ids.find(i => [...els].some(el => !el.dataset.liveSelf || el.dataset.liveSelf === '*' || String(el.dataset.liveSelf) === String(i)));
+                    if (id === undefined) return;
+                    pending = true;
+                    if (dirtyForm()) {
+                        toast(T.changed || 'Updated', T.updatedElsewhere || '', null, { autohide: false, action: T.refresh || 'Refresh', onAction: () => location.reload() });
+                    } else {
+                        location.reload();
+                    }
+                } catch { /* offline */ }
+            }, 15000);
+        }
         els.forEach(el => on(el.dataset.liveReload, 'request.changed', d => {
             if (pending) return;
             if (el.dataset.liveSelf && String(el.dataset.liveSelf) !== String(d.id) && el.dataset.liveSelf !== '*') return;
