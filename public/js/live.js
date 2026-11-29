@@ -86,10 +86,10 @@
         const els = document.querySelectorAll('[data-live-reload]');
         if (!els.length) return;
         let pending = false;
-        if (!echo && cfg && cfg.changesUrl) {
+        if (cfg && cfg.changesUrl) {
             let since = cfg.now || new Date().toISOString();
             setInterval(async () => {
-                if (document.hidden || pending) return;
+                if (document.hidden || pending || connected) return;
                 try {
                     const res = await fetch(cfg.changesUrl + '?since=' + encodeURIComponent(since), { headers: { Accept: 'application/json' }, cache: 'no-store' });
                     if (!res.ok) return;
