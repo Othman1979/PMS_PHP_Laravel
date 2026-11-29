@@ -186,6 +186,11 @@ class TechnicianQuickEntryTest extends TestCase
 
         $this->actingAs($this->user('admin'))->get('/equipment?department_id='.$equipment->department_id)->assertOk()
             ->assertSee($equipment->code)
+            ->assertDontSee($other->code)
+            ->assertSee('department_id='.$equipment->department_id, false);
+
+        $this->get('/equipment/labels?department_id='.$equipment->department_id)->assertOk()
+            ->assertSee($equipment->code)
             ->assertDontSee($other->code);
     }
 

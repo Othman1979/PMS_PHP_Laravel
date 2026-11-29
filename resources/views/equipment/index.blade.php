@@ -11,7 +11,7 @@
                         <li><a class="dropdown-item" href="{{ route('equipment.import.create') }}">{{ __('ImportEquipment') }}</a></li>
                     </ul>
                 </div>
-                <a class="btn btn-outline-dark" target="_blank" href="{{ route('equipment.labels', request()->only('category', 'status', 'q')) }}">{{ __('PrintQrLabels') }} ({{ $equipment->count() }})</a>
+                <a class="btn btn-outline-dark" target="_blank" href="{{ route('equipment.labels', request()->only('department_id', 'category', 'status', 'q')) }}">{{ __('PrintQrLabels') }} ({{ $equipment->count() }})</a>
                 <a class="btn btn-primary" href="{{ route('equipment.create') }}">+ {{ __('AddEquipment') }}</a>
             </div>
         @endif
