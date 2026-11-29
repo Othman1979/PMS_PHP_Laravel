@@ -81,7 +81,11 @@
         const changed = el => {
             if (el.type === 'file') return el.files.length > 0;
             if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
-            if (el.tagName === 'SELECT') return [...el.options].some(o => o.selected !== o.defaultSelected);
+            if (el.tagName === 'SELECT') {
+                if (el.multiple) return [...el.options].some(o => o.selected !== o.defaultSelected);
+                const initial = [...el.options].findIndex(o => o.defaultSelected);
+                return el.selectedIndex !== (initial === -1 ? 0 : initial);
+            }
             return el.value.trim() !== (el.defaultValue ?? '').trim();
         };
         return [...document.querySelectorAll('textarea, select, input[type=text], input[type=search], input[type=number], input[type=file], input[type=checkbox], input[type=radio]')]
