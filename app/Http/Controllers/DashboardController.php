@@ -46,7 +46,7 @@ class DashboardController extends Controller
             'widgets' => $widgets,
             'technicianLoad' => in_array('technicians', $widgets, true) ? $this->technicianLoad($user) : collect(),
             'stats' => $this->counters($user),
-            'todayOpen' => in_array('today_cards', $widgets, true) ? $this->todayOpen($user, $with) : collect(),
+            'openCards' => in_array('today_cards', $widgets, true) ? $this->openCards($user, $with) : collect(),
             'recent' => MaintenanceRequest::with($with)->visibleTo($user)->latest()->latest('id')->take(8)->get(),
             'critical' => MaintenanceRequest::with($with)->visibleTo($user)
                 ->whereHas('priority', fn ($q) => $q->where('is_critical', true))
@@ -65,16 +65,15 @@ class DashboardController extends Controller
     }
 
     /**
-     * Requests raised today that are not closed or cancelled, most urgent first.
+     * Requests from any date that are not yet completed, closed or cancelled, most urgent first.
      *
      * @param  list<string>  $with
      * @return Collection<int, MaintenanceRequest>
      */
-    private function todayOpen(User $user, array $with): Collection
+    private function openCards(User $user, array $with): Collection
     {
         return MaintenanceRequest::with($with)->visibleTo($user)
-            ->where('created_at', '>=', today())
-            ->whereNotIn('status', [RequestStatus::Closed, RequestStatus::Cancelled])
+            ->whereNotIn('status', [RequestStatus::Completed, RequestStatus::Closed, RequestStatus::Cancelled])
             ->orderByRaw(Priority::rankSql().' desc')->latest()->latest('id')
             ->take(60)->get();
     }

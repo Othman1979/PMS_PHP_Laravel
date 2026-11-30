@@ -912,6 +912,6 @@
     "Widget_chart_status": "رسم: حسب الحالة",
     "Widget_chart_aging": "رسم: عمر الطلبات المفتوحة",
     "Widget_chart_department": "رسم: المفتوح حسب القسم",
-    "Widget_today_cards": "بطاقات طلبات اليوم غير المغلقة",
-    "TodayOpenRequests": "طلبات اليوم غير المغلقة"
+    "Widget_today_cards": "بطاقات الطلبات غير المنجزة",
+    "OpenRequestCards": "الطلبات غير المنجزة"
 }

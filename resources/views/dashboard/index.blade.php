@@ -119,12 +119,12 @@
                 <span hidden data-live-reload="user.{{ auth()->id() }}" data-live-self="*"></span>
             @endunless
             <div class="card-header d-flex justify-content-between">
-                <strong>{{ __('TodayOpenRequests') }} ({{ $todayOpen->count() }})</strong>
+                <strong>{{ __('OpenRequestCards') }} ({{ $openCards->count() }})</strong>
                 <a href="{{ route('requests.index') }}">{{ __('ViewAll') }}</a>
             </div>
             <div class="card-body">
                 <div class="row g-3" id="todayCards">
-                    @forelse ($todayOpen as $r)
+                    @forelse ($openCards as $r)
                         <div class="col-sm-6 col-xl-4">
                             <div class="today-card position-relative h-100 rounded p-3" style="background:color-mix(in srgb, {{ $r->priority?->color ?? '#6c757d' }} 22%, #fff);border-inline-start:6px solid {{ $r->priority?->color ?? '#6c757d' }}">
                                 <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
@@ -138,7 +138,7 @@
                                 <div class="small">{{ __('Department') }}: {{ $r->department?->localized_name ?? '-' }}</div>
                                 <div class="small">{{ __('Equipment') }}: {{ $r->equipment?->name ?? '-' }}</div>
                                 <div class="small">{{ __('Technician') }}: {{ $r->assignedTechnician?->full_name ?? '-' }}</div>
-                                <div class="small text-muted mt-1">{{ $r->created_at->format('H:i') }} · {{ $r->createdBy?->full_name }}</div>
+                                <div class="small text-muted mt-1">{{ $r->created_at->isToday() ? $r->created_at->format('H:i') : $r->created_at->format('Y-m-d H:i') }} · {{ $r->createdBy?->full_name }}</div>
                             </div>
                         </div>
                     @empty
