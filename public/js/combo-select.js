@@ -73,6 +73,8 @@
                     b.type = 'button';
                     b.className = 'dropdown-item text-wrap' + (o.selected ? ' active' : '');
                     b.setAttribute('role', 'option');
+                    b.id = listId + '-' + items.length;
+                    b.setAttribute('aria-selected', o.selected ? 'true' : 'false');
                     b.tabIndex = -1;
                     b.textContent = text(o) || '\u00a0';
                     b.addEventListener('mousedown', e => e.preventDefault());
@@ -94,7 +96,12 @@
 
         function highlight() {
             items.forEach((i, n) => i.b.classList.toggle('combo-active', n === active));
-            if (items[active]) items[active].b.scrollIntoView({ block: 'nearest' });
+            if (items[active]) {
+                input.setAttribute('aria-activedescendant', items[active].b.id);
+                items[active].b.scrollIntoView({ block: 'nearest' });
+            } else {
+                input.removeAttribute('aria-activedescendant');
+            }
         }
 
         function show() {
@@ -111,6 +118,7 @@
             if (!open) return;
             open = false;
             input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-activedescendant');
             list.classList.remove('show');
             input.placeholder = '';
             sync();
