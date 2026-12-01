@@ -166,7 +166,9 @@ class TechnicianQuickEntryTest extends TestCase
         $otherDepartment = Department::whereKeyNot($equipment->department_id)->firstOrFail();
 
         $this->actingAs($this->user('admin'))->get('/requests/create')->assertOk()
-            ->assertSee($equipment->name.' · '.$equipment->department->localized_name);
+            ->assertSee($equipment->name.' · '.$equipment->department->localized_name)
+            ->assertSee('id="department_id" name="department_id" class="form-select" required data-search=', false)
+            ->assertSee('js/select-search.js', false);
         $this->post('/requests', [
             'department_id' => $otherDepartment->id,
             'equipment_id' => $equipment->id,

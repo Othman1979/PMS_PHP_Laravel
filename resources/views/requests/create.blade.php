@@ -6,7 +6,7 @@
                 @csrf
                 <div class="mb-3">
                     <label class="form-label" for="department_id">{{ __('Department') }}</label>
-                    <select id="department_id" name="department_id" class="form-select" required>
+                    <select id="department_id" name="department_id" class="form-select" required data-search="{{ __('Search') }}…">
                         @foreach ($departments as $d)
                             <option value="{{ $d->id }}" @selected((int) old('department_id', $defaultDepartment) === $d->id)>{{ $d->localized_name }}</option>
                         @endforeach
@@ -14,7 +14,7 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="equipment_id">{{ __('Equipment') }} {{ __('Optional') }}</label>
-                    <select id="equipment_id" name="equipment_id" class="form-select">
+                    <select id="equipment_id" name="equipment_id" class="form-select" data-search="{{ __('Search') }}…">
                         <option value="">{{ __('OtherNoEquipment') }}</option>
                         @foreach ($equipment as $e)
                             <option value="{{ $e->id }}" data-department="{{ $e->department_id }}" data-food="{{ $e->isFoodSafetyRelevant() ? 1 : 0 }}" @selected((int) old('equipment_id', $selectedEquipment) === $e->id)>{{ $e->code }} - {{ $e->name }}{{ $e->department ? ' · '.$e->department->localized_name : '' }}</option>
@@ -67,25 +67,18 @@
                 const department = document.getElementById('department_id');
                 const equipment = document.getElementById('equipment_id');
                 if (!department || !equipment) return;
-                const filter = () => {
-                    for (const option of equipment.options) {
-                        if (!option.dataset.department) continue;
-                        const hidden = option.dataset.department !== department.value;
-                        option.hidden = hidden;
-                        option.disabled = hidden;
-                    }
-                    const chosen = equipment.selectedOptions[0];
-                    if (chosen && chosen.disabled) equipment.value = '';
-                };
-                department.addEventListener('change', filter);
-                equipment.addEventListener('change', () => {
-                    const chosen = equipment.selectedOptions[0];
-                    if (chosen && chosen.dataset.department) department.value = chosen.dataset.department;
-                });
                 const preselected = equipment.selectedOptions[0];
                 if (preselected && preselected.dataset.department) department.value = preselected.dataset.department;
-                filter();
+                equipment.allowOption = option => !option.dataset.department || option.dataset.department === department.value;
+                department.addEventListener('change', () => equipment.selectSearch?.refresh());
+                equipment.addEventListener('change', () => {
+                    const chosen = equipment.selectedOptions[0];
+                    if (!chosen || !chosen.dataset.department || chosen.dataset.department === department.value) return;
+                    department.selectSearch?.clear();
+                    department.value = chosen.dataset.department;
+                });
             })();
         </script>
+        <script src="{{ asset('js/select-search.js') }}?v={{ filemtime(public_path('js/select-search.js')) }}"></script>
     </x-slot:scripts>
 </x-layouts.app>

@@ -91,6 +91,15 @@
         return [...document.querySelectorAll('textarea, select, input[type=text], input[type=search], input[type=number], input[type=file], input[type=checkbox], input[type=radio]')]
             .some(el => changed(el) && el.form && !el.form.classList.contains('live-ignore'));
     }
+    /* A form window (new request, edit…) open over the page must not be closed by a reload; wait until it closes. */
+    function whenNoDialog(cb) {
+        if (!document.body.classList.contains('fdialog-open')) { cb(); return; }
+        const t = setInterval(() => {
+            if (document.body.classList.contains('fdialog-open')) return;
+            clearInterval(t);
+            cb();
+        }, 1000);
+    }
     function wireReloads() {
         const els = document.querySelectorAll('[data-live-reload]');
         if (!els.length) return;
@@ -107,11 +116,13 @@
                     const id = j.ids.find(i => [...els].some(el => !el.dataset.liveSelf || el.dataset.liveSelf === '*' || String(el.dataset.liveSelf) === String(i)));
                     if (id === undefined) return;
                     pending = true;
-                    if (dirtyForm()) {
-                        toast(T.changed || 'Updated', T.updatedElsewhere || '', null, { autohide: false, action: T.refresh || 'Refresh', onAction: () => location.reload() });
-                    } else {
-                        location.reload();
-                    }
+                    whenNoDialog(() => {
+                        if (dirtyForm()) {
+                            toast(T.changed || 'Updated', T.updatedElsewhere || '', null, { autohide: false, action: T.refresh || 'Refresh', onAction: () => location.reload() });
+                        } else {
+                            location.reload();
+                        }
+                    });
                 } catch { /* offline */ }
             }, 15000);
         }
@@ -119,12 +130,14 @@
             if (pending) return;
             if (el.dataset.liveSelf && String(el.dataset.liveSelf) !== String(d.id) && el.dataset.liveSelf !== '*') return;
             pending = true;
-            if (dirtyForm()) {
-                toast(T.changed || 'Updated', T.updatedElsewhere || '', null, { autohide: false, action: T.refresh || 'Refresh', onAction: () => location.reload() });
-            } else {
-                toast(T.changed || 'Updated', T.reloading || '', null, { delay: 1500 });
-                setTimeout(() => location.reload(), 1200);
-            }
+            whenNoDialog(() => {
+                if (dirtyForm()) {
+                    toast(T.changed || 'Updated', T.updatedElsewhere || '', null, { autohide: false, action: T.refresh || 'Refresh', onAction: () => location.reload() });
+                } else {
+                    toast(T.changed || 'Updated', T.reloading || '', null, { delay: 1500 });
+                    setTimeout(() => location.reload(), 1200);
+                }
+            });
         }));
     }
 
