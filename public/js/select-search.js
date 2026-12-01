@@ -1,5 +1,5 @@
 /* Adds a search box above every <select data-search="placeholder"> that narrows its options as you type.
- * Options are removed (not hidden) so filtering also works on iOS Safari.
+ * Options are removed (not hidden) so filtering also works on iOS Safari. Typing never changes the selection.
  * select.allowOption = option => bool adds an extra filter; call select.selectSearch.refresh() after it changes. */
 (function () {
     function norm(s) {
@@ -22,29 +22,25 @@
 
         const allowed = o => !select.allowOption || !o.value || select.allowOption(o);
 
-        function refresh(fromTyping) {
+        function refresh() {
             const q = norm(input.value);
             const current = select.value;
             const matches = o => !q || norm(o.textContent).includes(q);
             const pool = all.filter(allowed);
             const matched = pool.filter(o => !o.value || matches(o));
-            let next = pool.some(o => o.value === current) ? current : (pool.find(o => !o.value)?.value ?? pool[0]?.value ?? '');
-            if (fromTyping && q && !matched.some(o => o.value && o.value === next)) {
-                const first = matched.find(o => o.value);
-                if (first) next = first.value;
-            }
+            const next = pool.some(o => o.value === current) ? current : (pool.find(o => !o.value)?.value ?? pool[0]?.value ?? '');
             select.replaceChildren(...pool.filter(o => matched.includes(o) || o.value === next));
             select.value = next;
             if (next !== current) select.dispatchEvent(new Event('change', { bubbles: true }));
         }
 
-        input.addEventListener('input', () => refresh(true));
+        input.addEventListener('input', refresh);
         input.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
         select.selectSearch = {
-            refresh: () => refresh(false),
-            clear: () => { input.value = ''; refresh(false); },
+            refresh,
+            clear: () => { input.value = ''; refresh(); },
         };
-        refresh(false);
+        refresh();
     }
 
     window.CmmsSelectSearch = { enhance, norm };
