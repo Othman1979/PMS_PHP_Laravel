@@ -68,7 +68,6 @@
                     list.append(h);
                 }
                 for (const o of options) {
-                    if (items.length >= 300) break;
                     const b = document.createElement('button');
                     b.type = 'button';
                     b.className = 'dropdown-item text-wrap' + (o.selected ? ' active' : '');
