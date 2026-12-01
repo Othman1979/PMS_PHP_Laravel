@@ -157,6 +157,6 @@
     @endunless
     <x-live-scripts />
     {{ $scripts ?? '' }}
-    <script src="{{ asset('js/combo-select.js') }}?v={{ filemtime(public_path('js/combo-select.js')) }}"></script>
+    <script src="{{ asset('js/combo-select.js') }}?v={{ filemtime(public_path('js/combo-select.js')) }}" data-empty="{{ __('NoResults') }}"></script>
 </body>
 </html>

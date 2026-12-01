@@ -3,6 +3,7 @@
  * hide/disable options or set .value keep working. Opt out with data-no-search. */
 (function () {
     const MIN_OPTIONS = 8;
+    const EMPTY = document.currentScript?.dataset.empty || '—';
     const valueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
     const indexDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
     let uid = 0;
@@ -12,6 +13,29 @@
             .replace(/[\u064B-\u0652]/g, '')
             .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
             .trim();
+    }
+
+    function normChar(c) {
+        return c.toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+    }
+
+    /* Label split into text nodes with the part matching q (already normalized) wrapped in <mark>. */
+    function marked(label, q) {
+        if (!q) return [label];
+        let flat = '';
+        const at = [];
+        for (let i = 0; i < label.length; i++) {
+            const c = normChar(label[i]);
+            for (let k = 0; k < c.length; k++) at.push(i);
+            flat += c;
+        }
+        const idx = flat.indexOf(q);
+        if (idx < 0) return [label];
+        const start = at[idx], end = at[idx + q.length - 1] + 1;
+        const hit = document.createElement('mark');
+        hit.className = 'combo-hit';
+        hit.textContent = label.slice(start, end);
+        return [label.slice(0, start), hit, label.slice(end)];
     }
 
     function eligible(select) {
@@ -75,7 +99,7 @@
                     b.id = listId + '-' + items.length;
                     b.setAttribute('aria-selected', o.selected ? 'true' : 'false');
                     b.tabIndex = -1;
-                    b.textContent = text(o) || '\u00a0';
+                    b.append(...marked(text(o) || '\u00a0', q));
                     b.addEventListener('mousedown', e => e.preventDefault());
                     b.addEventListener('click', () => choose(o));
                     list.append(b);
@@ -84,8 +108,8 @@
             }
             if (!items.length) {
                 const empty = document.createElement('div');
-                empty.className = 'dropdown-item-text text-muted small';
-                empty.textContent = '—';
+                empty.className = 'combo-empty';
+                empty.textContent = EMPTY;
                 list.append(empty);
             }
             active = items.findIndex(i => i.o.selected);
@@ -106,6 +130,7 @@
         function show(keepTyped) {
             if (open || select.disabled) return;
             open = true;
+            wrap.classList.add('is-open');
             input.setAttribute('aria-expanded', 'true');
             list.classList.add('show');
             input.placeholder = text(select.selectedOptions[0]);
@@ -116,6 +141,7 @@
         function hide() {
             if (!open) return;
             open = false;
+            wrap.classList.remove('is-open');
             input.setAttribute('aria-expanded', 'false');
             input.removeAttribute('aria-activedescendant');
             list.classList.remove('show');
