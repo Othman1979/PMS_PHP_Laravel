@@ -67,15 +67,17 @@
                 const department = document.getElementById('department_id');
                 const equipment = document.getElementById('equipment_id');
                 if (!department || !equipment) return;
+                const listed = new Set([...department.options].map(o => o.value));
+                const ownDepartment = option => option.dataset.department && listed.has(option.dataset.department) ? option.dataset.department : null;
                 const preselected = equipment.selectedOptions[0];
-                if (preselected && preselected.dataset.department) department.value = preselected.dataset.department;
-                equipment.allowOption = option => !option.dataset.department || option.dataset.department === department.value;
+                if (preselected && ownDepartment(preselected)) department.value = ownDepartment(preselected);
+                equipment.allowOption = option => !ownDepartment(option) || ownDepartment(option) === department.value;
                 department.addEventListener('change', () => equipment.selectSearch?.refresh());
                 equipment.addEventListener('change', () => {
                     const chosen = equipment.selectedOptions[0];
-                    if (!chosen || !chosen.dataset.department || chosen.dataset.department === department.value) return;
+                    if (!chosen || !ownDepartment(chosen) || ownDepartment(chosen) === department.value) return;
                     department.selectSearch?.clear();
-                    department.value = chosen.dataset.department;
+                    department.value = ownDepartment(chosen);
                 });
             })();
         </script>
