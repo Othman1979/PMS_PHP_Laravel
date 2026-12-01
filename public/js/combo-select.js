@@ -133,7 +133,7 @@
             }
         }
 
-        input.addEventListener('beforeinput', () => { if (!open) input.value = ''; });
+        input.addEventListener('beforeinput', () => { if (!open) { input.value = ''; show(true); } });
         input.addEventListener('click', () => show());
         input.addEventListener('blur', hide);
         input.addEventListener('input', () => { if (!open) show(true); render(); });
