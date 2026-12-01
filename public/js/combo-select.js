@@ -144,8 +144,6 @@
                 e.preventDefault();
                 e.stopPropagation();
                 hide();
-            } else if (e.key === 'Tab' && open && input.value && items[active] && norm(input.value) !== norm(text(select.selectedOptions[0]))) {
-                choose(items[active].o);
             }
         });
 
