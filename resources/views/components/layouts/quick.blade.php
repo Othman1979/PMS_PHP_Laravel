@@ -36,5 +36,6 @@
     <script src="{{ asset('js/image-resize.js') }}?v={{ filemtime(public_path('js/image-resize.js')) }}"></script>
     <x-live-scripts />
     {{ $scripts ?? '' }}
+    <script src="{{ asset('js/combo-select.js') }}?v={{ filemtime(public_path('js/combo-select.js')) }}"></script>
 </body>
 </html>
