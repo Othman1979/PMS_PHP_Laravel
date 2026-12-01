@@ -103,13 +103,13 @@
             }
         }
 
-        function show() {
+        function show(keepTyped) {
             if (open || select.disabled) return;
             open = true;
             input.setAttribute('aria-expanded', 'true');
             list.classList.add('show');
             input.placeholder = text(select.selectedOptions[0]);
-            input.value = '';
+            if (!keepTyped) input.value = '';
             render();
         }
 
@@ -133,10 +133,10 @@
             }
         }
 
-        input.addEventListener('focus', show);
-        input.addEventListener('click', show);
+        input.addEventListener('focus', () => { if (!open) input.select(); });
+        input.addEventListener('click', () => show());
         input.addEventListener('blur', hide);
-        input.addEventListener('input', () => { if (!open) show(); render(); });
+        input.addEventListener('input', () => { if (!open) show(true); render(); });
         input.addEventListener('keydown', e => {
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 e.preventDefault();
