@@ -9,23 +9,32 @@ return new class extends Migration
     /** Tables whose time columns are framework bookkeeping, not user-facing times. */
     private const SKIP = ['migrations', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'sessions'];
 
-    /** Times were saved while the app ran on UTC; Jordan is UTC+3 all year, so move them to Amman wall-clock time. */
+    /** Times were saved while the app ran on UTC; move them to the wall-clock time of the configured zone (Asia/Amman is UTC+3 all year). */
     public function up(): void
     {
-        $this->shift(3);
+        $this->shift($this->offsetHours());
     }
 
     public function down(): void
     {
-        $this->shift(-3);
+        $this->shift(-$this->offsetHours());
+    }
+
+    private function offsetHours(): int
+    {
+        return intdiv((int) now()->utcOffset(), 60);
     }
 
     private function shift(int $hours): void
     {
+        if ($hours === 0) {
+            return;
+        }
+
         $sqlite = DB::getDriverName() === 'sqlite';
 
         DB::transaction(function () use ($hours, $sqlite) {
-            foreach (Schema::getTables() as $table) {
+            foreach (Schema::getTables(Schema::getCurrentSchemaName()) as $table) {
                 if (in_array($table['name'], self::SKIP, true)) {
                     continue;
                 }
