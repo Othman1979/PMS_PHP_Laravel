@@ -52,6 +52,31 @@ class AppTimezoneTest extends TestCase
         $this->assertNull($row->completed_at);
     }
 
+    public function test_follow_up_stays_due_at_the_end_of_the_agreed_day(): void
+    {
+        $original = $this->newRequest();
+        $followUp = $this->newRequest();
+        DB::table('maintenance_requests')->where('id', $original->id)->update(['permanent_repair_due' => '2026-12-05']);
+        DB::table('maintenance_requests')->where('id', $followUp->id)->update(['follow_up_of_id' => $original->id, 'due_at' => '2026-12-05 23:59:59']);
+
+        (require database_path('migrations/2026_12_03_000000_shift_stored_times_from_utc_to_amman.php'))->up();
+        (require database_path('migrations/2026_12_03_000001_restore_follow_up_due_times_to_end_of_agreed_day.php'))->up();
+
+        $this->assertSame('2026-12-05 23:59:59', DB::table('maintenance_requests')->where('id', $followUp->id)->value('due_at'));
+    }
+
+    public function test_migration_does_not_shift_when_the_app_stays_on_utc(): void
+    {
+        config(['app.timezone' => 'UTC']);
+        date_default_timezone_set('UTC');
+        $request = $this->newRequest();
+        DB::table('maintenance_requests')->where('id', $request->id)->update(['created_at' => '2026-12-03 07:15:00']);
+
+        (require database_path('migrations/2026_12_03_000000_shift_stored_times_from_utc_to_amman.php'))->up();
+
+        $this->assertSame('2026-12-03 07:15:00', DB::table('maintenance_requests')->where('id', $request->id)->value('created_at'));
+    }
+
     public function test_live_changes_accept_a_utc_since_value(): void
     {
         $this->travelTo(Carbon::parse('2026-12-03 10:15:00', 'Asia/Amman'));
