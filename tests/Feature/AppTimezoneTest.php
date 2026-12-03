@@ -56,13 +56,16 @@ class AppTimezoneTest extends TestCase
     {
         $original = $this->newRequest();
         $followUp = $this->newRequest();
-        DB::table('maintenance_requests')->where('id', $original->id)->update(['permanent_repair_due' => '2026-12-05']);
-        DB::table('maintenance_requests')->where('id', $followUp->id)->update(['follow_up_of_id' => $original->id, 'due_at' => '2026-12-05 23:59:59']);
+        $olderFollowUp = $this->newRequest();
+        DB::table('maintenance_requests')->where('id', $original->id)->update(['permanent_repair_due' => '2026-12-09']);
+        DB::table('maintenance_requests')->where('id', $followUp->id)->update(['follow_up_of_id' => $original->id, 'due_at' => '2026-12-09 23:59:59']);
+        DB::table('maintenance_requests')->where('id', $olderFollowUp->id)->update(['follow_up_of_id' => $original->id, 'due_at' => '2026-12-05 23:59:59']);
 
         (require database_path('migrations/2026_12_03_000000_shift_stored_times_from_utc_to_amman.php'))->up();
         (require database_path('migrations/2026_12_03_000001_restore_follow_up_due_times_to_end_of_agreed_day.php'))->up();
 
-        $this->assertSame('2026-12-05 23:59:59', DB::table('maintenance_requests')->where('id', $followUp->id)->value('due_at'));
+        $this->assertSame('2026-12-09 23:59:59', DB::table('maintenance_requests')->where('id', $followUp->id)->value('due_at'));
+        $this->assertSame('2026-12-05 23:59:59', DB::table('maintenance_requests')->where('id', $olderFollowUp->id)->value('due_at'));
     }
 
     public function test_migration_does_not_shift_when_the_app_stays_on_utc(): void
