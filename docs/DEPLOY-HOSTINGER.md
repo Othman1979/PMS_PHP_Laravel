@@ -121,8 +121,8 @@ php artisan view:cache
 2. ارفع الملفات الجديدة فوق القديمة بدون ما تمسح `.env` ولا `public/uploads`.
 3. مع SSH:
    ```
-   php artisan migrate --force
    php artisan optimize:clear
+   php artisan migrate --force
    php artisan config:cache && php artisan route:cache && php artisan view:cache
    ```
 
