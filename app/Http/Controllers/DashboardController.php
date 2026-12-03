@@ -104,7 +104,7 @@ class DashboardController extends Controller
     /** Polled by pages when WebSockets are unavailable: ids of visible requests changed since `since`. */
     public function changes(Request $request): JsonResponse
     {
-        $since = $request->date('since') ?? now()->subMinute();
+        $since = $request->date('since')?->setTimezone(config('app.timezone')) ?? now()->subMinute();
 
         return response()->json([
             'ids' => MaintenanceRequest::query()->visibleTo($request->user())->where('updated_at', '>', $since)->limit(50)->pluck('id'),
@@ -178,7 +178,7 @@ class DashboardController extends Controller
     public function stats(Request $request): JsonResponse
     {
         $user = $request->user();
-        $since = $request->date('since') ?? now()->subMinute();
+        $since = $request->date('since')?->setTimezone(config('app.timezone')) ?? now()->subMinute();
         $changes = MaintenanceRequest::with(['equipment', 'department', 'assignedTechnician', 'priority', 'teamMembers.user', 'createdBy'])
             ->visibleTo($user)
             ->where('updated_at', '>', $since)
