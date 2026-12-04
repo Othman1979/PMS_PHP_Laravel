@@ -914,5 +914,22 @@
     "Widget_chart_aging": "رسم: عمر الطلبات المفتوحة",
     "Widget_chart_department": "رسم: المفتوح حسب القسم",
     "Widget_today_cards": "بطاقات الطلبات غير المنجزة",
-    "OpenRequestCards": "الطلبات غير المنجزة"
+    "OpenRequestCards": "الطلبات غير المنجزة",
+    "EditRequest": "تعديل الطلب",
+    "RequestEdited": "تعديل من المدير",
+    "EditRequest_StatusHint": "تغيير الحالة من هنا يتجاوز خطوات سير العمل والإشعارات المعتادة. يبقى موعد الإنجاز كما هو.",
+    "Activity_request_edited": "تعديل طلب",
+    "EditField_status": "الحالة",
+    "EditField_department_id": "القسم",
+    "EditField_equipment_id": "المعدة",
+    "EditField_location": "الموقع",
+    "EditField_description": "الوصف",
+    "EditField_priority_id": "الأولوية",
+    "EditField_fault_type_id": "نوع العطل",
+    "EditField_fault_cause_id": "سبب العطل",
+    "EditField_repair_action_id": "الإجراء المتخذ",
+    "EditField_postpone_reason_id": "سبب التأجيل",
+    "EditField_resolution_notes": "ملاحظات الحل",
+    "EditField_technician_notes": "ملاحظات الفني",
+    "EditField_food_safety_impact": "التأثير على سلامة الغذاء"
 }
