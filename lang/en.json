@@ -906,5 +906,22 @@
     "Widget_chart_aging": "Chart: age of open requests",
     "Widget_chart_department": "Chart: open by department",
     "Widget_today_cards": "Not-completed request cards",
-    "OpenRequestCards": "Not-completed requests"
+    "OpenRequestCards": "Not-completed requests",
+    "EditRequest": "Edit request",
+    "RequestEdited": "Edited by admin",
+    "EditRequest_StatusHint": "Changing the status here skips the normal workflow steps and notifications. The due time stays as it is.",
+    "Activity_request_edited": "Request edited",
+    "EditField_status": "Status",
+    "EditField_department_id": "Department",
+    "EditField_equipment_id": "Equipment",
+    "EditField_location": "Location",
+    "EditField_description": "Description",
+    "EditField_priority_id": "Priority",
+    "EditField_fault_type_id": "Fault type",
+    "EditField_fault_cause_id": "Fault cause",
+    "EditField_repair_action_id": "Action taken",
+    "EditField_postpone_reason_id": "Postpone reason",
+    "EditField_resolution_notes": "Resolution notes",
+    "EditField_technician_notes": "Technician notes",
+    "EditField_food_safety_impact": "Food safety impact"
 }

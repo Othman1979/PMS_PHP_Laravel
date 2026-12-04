@@ -74,6 +74,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/create', 'create')->name('create');
         Route::post('/', 'store')->name('store');
         Route::get('/{maintenanceRequest}', 'show')->name('show');
+        Route::get('/{maintenanceRequest}/edit', 'edit')->name('edit')->middleware('role:Admin');
+        Route::put('/{maintenanceRequest}', 'update')->name('update')->middleware('role:Admin');
         Route::post('/{maintenanceRequest}/review', 'review')->name('review')->middleware('can:requests.review');
         Route::post('/{maintenanceRequest}/assign', 'assign')->name('assign')->middleware('can:requests.assign');
         Route::post('/{maintenanceRequest}/team', 'team')->name('team')->middleware('can:requests.assign');

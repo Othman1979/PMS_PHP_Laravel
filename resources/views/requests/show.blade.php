@@ -45,7 +45,12 @@
                 <a class="badge bg-secondary fs-6 text-decoration-none" href="{{ route('requests.show', $mr->followUpOf) }}">{{ __('FollowUpOf') }} {{ $mr->followUpOf->request_number }}</a>
             @endif
         </h2>
-        <a href="{{ $user->isTechnician() ? route('requests.mine') : route('requests.index') }}" class="btn btn-outline-secondary">{{ __('Back') }}</a>
+        <div class="d-flex gap-2">
+            @if ($user->isAdmin())
+                <a href="{{ route('requests.edit', $mr) }}" class="btn btn-outline-primary">{{ __('EditRequest') }}</a>
+            @endif
+            <a href="{{ $user->isTechnician() ? route('requests.mine') : route('requests.index') }}" class="btn btn-outline-secondary">{{ __('Back') }}</a>
+        </div>
     </div>
 
     @if ($mr->equipment?->isCalibrationExpired())
