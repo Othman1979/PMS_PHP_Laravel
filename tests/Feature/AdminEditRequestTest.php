@@ -148,7 +148,7 @@ class AdminEditRequestTest extends TestCase
         $equipment = Equipment::query()->where('food_contact', true)->firstOrFail();
         $mr->forceFill(['status' => RequestStatus::Completed, 'released_at' => now(), 'released_by_id' => $this->user('admin')->id])->save();
 
-        $this->actingAs($this->user('admin'))->put("/requests/{$mr->id}", $this->payload($mr, ['equipment_id' => $equipment->id]))
+        $this->actingAs($this->user('admin'))->put("/requests/{$mr->id}", $this->payload($mr->fresh(), ['equipment_id' => $equipment->id]))
             ->assertSessionHasNoErrors();
 
         $mr->refresh();
