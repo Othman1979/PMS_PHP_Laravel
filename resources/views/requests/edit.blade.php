@@ -4,7 +4,7 @@
         <div class="col-lg-7">
             <form method="post" action="{{ route('requests.update', $mr) }}">
                 @csrf @method('put')
-                <input type="hidden" name="loaded_at" value="{{ $mr->updated_at?->format('Y-m-d H:i:s') }}">
+                <input type="hidden" name="loaded_at" value="{{ old('loaded_at', $mr->updated_at?->format('Y-m-d H:i:s')) }}">
                 @error('loaded_at')<div class="alert alert-warning">{{ $message }}</div>@enderror
                 <div class="mb-3">
                     <label class="form-label" for="status">{{ __('Status') }}</label>

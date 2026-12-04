@@ -143,6 +143,25 @@ class AdminEditRequestTest extends TestCase
         $this->assertSame('Sink leaking', $mr->description);
     }
 
+    public function test_a_stale_form_that_fails_validation_keeps_its_original_version(): void
+    {
+        $mr = $this->newRequest();
+        $stale = $this->payload($mr, ['description' => '']);
+        $this->travel(5)->seconds();
+        $mr->forceFill(['status' => RequestStatus::Completed, 'resolution_notes' => 'Fixed by tech'])->save();
+        $admin = $this->user('admin');
+
+        $this->actingAs($admin)->from(route('requests.edit', $mr))->put("/requests/{$mr->id}", $stale)
+            ->assertSessionHasErrors('description');
+
+        $this->actingAs($admin)->get(route('requests.edit', $mr))
+            ->assertSee('value="'.$stale['loaded_at'].'"', false);
+
+        $this->actingAs($admin)->put("/requests/{$mr->id}", array_merge($stale, ['description' => 'Retry']))
+            ->assertSessionHasErrors('loaded_at');
+        $this->assertSame(RequestStatus::Completed, $mr->refresh()->status);
+    }
+
     public function test_changing_the_equipment_drops_the_old_release_sign_off_and_plan(): void
     {
         $mr = $this->newRequest();
