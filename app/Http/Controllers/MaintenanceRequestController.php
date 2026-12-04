@@ -294,6 +294,9 @@ class MaintenanceRequestController extends Controller
         $from = $maintenanceRequest->status;
         $maintenanceRequest->fill($data);
         $changed = array_keys($maintenanceRequest->getDirty());
+        if ($maintenanceRequest->isDirty('equipment_id')) {
+            $maintenanceRequest->forceFill(['released_at' => null, 'released_by_id' => null, 'release_checklist' => null, 'release_notes' => null]);
+        }
         if ($to !== $from) {
             $changed[] = 'status';
             $maintenanceRequest->status = $to;

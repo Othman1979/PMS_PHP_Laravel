@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\RequestStatus;
 use App\Models\ActivityLog;
 use App\Models\Department;
+use App\Models\Equipment;
 use App\Models\MaintenanceRequest;
 use App\Models\Priority;
 use App\Models\User;
@@ -139,5 +140,20 @@ class AdminEditRequestTest extends TestCase
         $this->assertSame(RequestStatus::Completed, $mr->status);
         $this->assertSame('Fixed by tech', $mr->resolution_notes);
         $this->assertSame('Sink leaking', $mr->description);
+    }
+
+    public function test_changing_the_equipment_drops_the_old_release_sign_off(): void
+    {
+        $mr = $this->newRequest();
+        $equipment = Equipment::query()->where('food_contact', true)->firstOrFail();
+        $mr->forceFill(['status' => RequestStatus::Completed, 'released_at' => now(), 'released_by_id' => $this->user('admin')->id])->save();
+
+        $this->actingAs($this->user('admin'))->put("/requests/{$mr->id}", $this->payload($mr, ['equipment_id' => $equipment->id]))
+            ->assertSessionHasNoErrors();
+
+        $mr->refresh();
+        $this->assertSame($equipment->id, $mr->equipment_id);
+        $this->assertNull($mr->released_at);
+        $this->assertNull($mr->released_by_id);
     }
 }
