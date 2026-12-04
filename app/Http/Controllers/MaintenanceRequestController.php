@@ -278,14 +278,18 @@ class MaintenanceRequestController extends Controller
             'postpone_reason_id' => ['nullable', 'exists:postpone_reasons,id'],
             'resolution_notes' => ['nullable', 'string', 'max:2000'],
             'technician_notes' => ['nullable', 'string', 'max:2000'],
+            'loaded_at' => ['required', 'string'],
         ]);
+        if ($maintenanceRequest->updated_at?->format('Y-m-d H:i:s') !== $data['loaded_at']) {
+            return redirect()->route('requests.edit', $maintenanceRequest)->withErrors(['loaded_at' => __('Error_StateChanged')]);
+        }
         $admin = $request->user();
         $to = RequestStatus::from($data['status']);
         $equipment = isset($data['equipment_id']) ? Equipment::find($data['equipment_id']) : null;
         $data['department_id'] = $equipment?->department_id ?? (int) $data['department_id'];
         $data['description'] = trim($data['description']);
         $data['food_safety_impact'] = $request->boolean('food_safety_impact');
-        unset($data['status']);
+        unset($data['status'], $data['loaded_at']);
 
         $from = $maintenanceRequest->status;
         $maintenanceRequest->fill($data);

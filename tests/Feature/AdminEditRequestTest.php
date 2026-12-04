@@ -47,6 +47,7 @@ class AdminEditRequestTest extends TestCase
             'location' => $mr->location,
             'description' => $mr->description,
             'priority_id' => $mr->priority_id,
+            'loaded_at' => $mr->updated_at->format('Y-m-d H:i:s'),
             ...$overrides,
         ];
     }
@@ -122,5 +123,21 @@ class AdminEditRequestTest extends TestCase
         $this->actingAs($this->user('admin'))->put("/requests/{$mr->id}", $this->payload($mr))->assertRedirect();
 
         $this->assertSame($entries, $mr->timeline()->count());
+    }
+
+    public function test_a_form_opened_before_another_change_is_not_saved(): void
+    {
+        $mr = $this->newRequest();
+        $stale = $this->payload($mr, ['description' => 'Old form']);
+        $this->travel(5)->seconds();
+        $mr->forceFill(['status' => RequestStatus::Completed, 'resolution_notes' => 'Fixed by tech'])->save();
+
+        $this->actingAs($this->user('admin'))->put("/requests/{$mr->id}", $stale)
+            ->assertRedirect(route('requests.edit', $mr))->assertSessionHasErrors('loaded_at');
+
+        $mr->refresh();
+        $this->assertSame(RequestStatus::Completed, $mr->status);
+        $this->assertSame('Fixed by tech', $mr->resolution_notes);
+        $this->assertSame('Sink leaking', $mr->description);
     }
 }
