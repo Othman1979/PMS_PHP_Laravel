@@ -7,6 +7,7 @@ use App\Models\ActivityLog;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\MaintenanceRequest;
+use App\Models\PreventiveMaintenancePlan;
 use App\Models\Priority;
 use App\Models\User;
 use App\Services\RequestWorkflow;
@@ -142,11 +143,13 @@ class AdminEditRequestTest extends TestCase
         $this->assertSame('Sink leaking', $mr->description);
     }
 
-    public function test_changing_the_equipment_drops_the_old_release_sign_off(): void
+    public function test_changing_the_equipment_drops_the_old_release_sign_off_and_plan(): void
     {
         $mr = $this->newRequest();
         $equipment = Equipment::query()->where('food_contact', true)->firstOrFail();
-        $mr->forceFill(['status' => RequestStatus::Completed, 'released_at' => now(), 'released_by_id' => $this->user('admin')->id])->save();
+        $plan = PreventiveMaintenancePlan::query()->firstOrFail();
+        $mr->forceFill(['status' => RequestStatus::Completed, 'released_at' => now(), 'released_by_id' => $this->user('admin')->id,
+            'is_preventive' => true, 'preventive_maintenance_plan_id' => $plan->id])->save();
 
         $this->actingAs($this->user('admin'))->put("/requests/{$mr->id}", $this->payload($mr->fresh(), ['equipment_id' => $equipment->id]))
             ->assertSessionHasNoErrors();
@@ -155,5 +158,6 @@ class AdminEditRequestTest extends TestCase
         $this->assertSame($equipment->id, $mr->equipment_id);
         $this->assertNull($mr->released_at);
         $this->assertNull($mr->released_by_id);
+        $this->assertNull($mr->preventive_maintenance_plan_id);
     }
 }
