@@ -11,7 +11,7 @@
                         <li><a class="dropdown-item" href="{{ route('equipment.import.create') }}">{{ __('ImportEquipment') }}</a></li>
                     </ul>
                 </div>
-                <a class="btn btn-outline-dark" target="_blank" href="{{ route('equipment.labels', request()->only('department_id', 'category', 'status', 'q')) }}">{{ __('PrintQrLabels') }} ({{ $equipment->count() }})</a>
+                <a class="btn btn-outline-dark" target="_blank" href="{{ route('equipment.labels', request()->only('branch_id', 'department_id', 'category', 'status', 'q')) }}">{{ __('PrintQrLabels') }} ({{ $equipment->count() }})</a>
                 <a class="btn btn-primary" href="{{ route('equipment.create') }}">+ {{ __('AddEquipment') }}</a>
             </div>
         @endif
@@ -19,6 +19,16 @@
 
     <form method="get" class="row g-2 mb-3">
         <div class="col-auto"><input type="text" name="q" value="{{ $q }}" class="form-control" placeholder="{{ __('Search') }}"></div>
+        @if ($branches->isNotEmpty())
+            <div class="col-auto">
+                <select name="branch_id" class="form-select" aria-label="{{ __('Branch') }}">
+                    <option value="">{{ __('AllBranches') }}</option>
+                    @foreach ($branches as $b)
+                        <option value="{{ $b->id }}" @selected($branchId === $b->id)>{{ $b->localized_name }}</option>
+                    @endforeach
+                </select>
+            </div>
+        @endif
         <div class="col-auto">
             <select name="department_id" class="form-select">
                 <option value="">{{ __('Department') }}</option>

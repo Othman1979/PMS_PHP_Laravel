@@ -36,6 +36,16 @@
         <div class="col-12 col-md-4 col-lg-3">
             <input type="search" name="q" value="{{ $search }}" class="form-control" placeholder="{{ __('SearchRequestsPlaceholder') }}">
         </div>
+        @if ($branches->isNotEmpty())
+            <div class="col-6 col-md-auto">
+                <select name="branch_id" class="form-select" aria-label="{{ __('Branch') }}">
+                    <option value="">{{ __('AllBranches') }}</option>
+                    @foreach ($branches as $b)
+                        <option value="{{ $b->id }}" @selected($branchId === $b->id)>{{ $b->localized_name }}</option>
+                    @endforeach
+                </select>
+            </div>
+        @endif
         <div class="col-6 col-md-auto">
             <select name="department_id" class="form-select">
                 <option value="">{{ __('Department') }}</option>
@@ -160,8 +170,8 @@
 (function () {
     const live = window.CmmsLive;
     if (!live || !live.enabled) return;
-    const F = @js(['status' => $status?->value, 'overdue' => $overdue, 'foodSafety' => $foodSafety, 'departmentId' => $departmentId, 'countable' => $createdBy === '' && $search === '']);
-    const canInsert = @js($status === null && ! $overdue && ! $foodSafety && $departmentId === null && $createdBy === '' && $search === '' && $requests->onFirstPage());
+    const F = @js(['status' => $status?->value, 'overdue' => $overdue, 'foodSafety' => $foodSafety, 'departmentId' => $departmentId, 'branchDepartments' => $branchId ? \App\Models\Department::query()->withoutEagerLoads()->where('branch_id', $branchId)->pluck('id') : null, 'countable' => $createdBy === '' && $search === '']);
+    const canInsert = @js($status === null && ! $overdue && ! $foodSafety && $departmentId === null && $branchId === null && $createdBy === '' && $search === '' && $requests->onFirstPage());
     const H = @js(['no' => __('RequestNumber'), 'desc' => __('Description'), 'equip' => __('Equipment'), 'dept' => __('Department'), 'by' => __('CreatedBy'), 'prio' => __('Priority'), 'status' => __('Status'), 'tech' => __('Technician'), 'at' => __('CreatedAt'), 'overdue' => __('Overdue')]);
     const channel = @js(auth()->user()->canWatchAllRequests() ? 'staff' : (auth()->user()->isTechnician() ? 'technician.'.auth()->id() : 'department.'.auth()->user()->department_id));
     const T = @js(['new' => __('NewRequest'), 'updated' => __('RequestUpdated'), 'view' => __('View'), 'preventive' => __('Preventive'), 'foodSafety' => __('FoodSafetyShort')]);
@@ -191,7 +201,7 @@
     }
 
     function bumpCounters(d) {
-        if (!F.countable || (F.departmentId && d.departmentId !== F.departmentId)) return;
+        if (!F.countable || (F.departmentId && d.departmentId !== F.departmentId) || (F.branchDepartments && !F.branchDepartments.includes(d.departmentId))) return;
         if (d.isNew) {
             bump('all', 1);
             bump(d.status, 1);

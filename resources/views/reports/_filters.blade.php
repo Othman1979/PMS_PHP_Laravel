@@ -10,6 +10,17 @@
                 <input id="f_to" type="date" name="to" value="{{ $filters->to?->format('Y-m-d') }}" class="form-control form-control-sm">
             </div>
         @endif
+        @if ($filters->has('branch_id'))
+            <div class="col-6 col-md-auto">
+                <label class="form-label mb-1" for="f_branch">{{ __('Branch') }}</label>
+                <select id="f_branch" name="branch_id" class="form-select form-select-sm">
+                    <option value="">{{ __('AllBranches') }}</option>
+                    @foreach ($branches as $b)
+                        <option value="{{ $b->id }}" @selected($filters->branchId === $b->id)>{{ $b->localized_name }}</option>
+                    @endforeach
+                </select>
+            </div>
+        @endif
         @if ($filters->has('department_id'))
             <div class="col-6 col-md-auto">
                 <label class="form-label mb-1" for="f_department">{{ __('Department') }}</label>

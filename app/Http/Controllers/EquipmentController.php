@@ -7,6 +7,7 @@ use App\Enums\EquipmentCategory;
 use App\Enums\EquipmentStatus;
 use App\Http\Requests\EquipmentRequest;
 use App\Models\ActivityLog;
+use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Services\FileUploadService;
@@ -33,7 +34,9 @@ class EquipmentController extends Controller
             'status' => EquipmentStatus::tryFrom((string) $request->query('status')),
             'q' => trim((string) $request->query('q')),
             'departmentId' => $request->integer('department_id') ?: null,
-            'departments' => Department::active()->ordered()->get(),
+            'branchId' => $this->branchId($request),
+            'branches' => Branch::isMulti() ? Branch::active()->ordered()->get() : collect(),
+            'departments' => Department::active()->inBranch($this->branchId($request))->ordered()->get(),
         ]);
     }
 
@@ -217,6 +220,11 @@ class EquipmentController extends Controller
         return $urls;
     }
 
+    private function branchId(Request $request): ?int
+    {
+        return Branch::isMulti() ? ($request->integer('branch_id') ?: null) : null;
+    }
+
     private function filter(Request $request): Builder
     {
         $category = EquipmentCategory::tryFrom((string) $request->query('category'));
@@ -224,7 +232,7 @@ class EquipmentController extends Controller
         $q = trim((string) $request->query('q'));
         $departmentId = $request->integer('department_id') ?: null;
 
-        return Equipment::with('department')
+        return Equipment::with('department')->inBranch($this->branchId($request))
             ->when($departmentId, fn ($w) => $w->where('department_id', $departmentId))
             ->when($category, fn ($w) => $w->where('category', $category))
             ->when($status, fn ($w) => $w->where('status', $status))

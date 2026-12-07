@@ -253,6 +253,12 @@ class MaintenanceRequest extends Model
     }
 
     #[Scope]
+    protected function inBranch(Builder $query, ?int $branchId): void
+    {
+        $query->when($branchId, fn (Builder $q) => $q->whereIn('department_id', Department::query()->withoutEagerLoads()->select('id')->where('branch_id', $branchId)));
+    }
+
+    #[Scope]
     protected function archived(Builder $query, bool $archived = true): void
     {
         $archived ? $query->whereNotNull('archived_at') : $query->whereNull('archived_at');

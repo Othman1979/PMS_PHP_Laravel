@@ -57,6 +57,7 @@ class CalibrationReport extends Report
     {
         $devices = Equipment::query()->measuringDevices()
             ->with('department')
+            ->inBranch($filters->branchId)
             ->when($filters->departmentId, fn (Builder $q) => $q->where('department_id', $filters->departmentId))
             ->when($filters->equipmentId, fn (Builder $q) => $q->whereKey($filters->equipmentId))
             ->get()->keyBy('id');

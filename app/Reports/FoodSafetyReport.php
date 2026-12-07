@@ -66,6 +66,7 @@ class FoodSafetyReport extends Report
                 'maintenanceRequests as open_food_safety_faults' => fn (Builder $q) => $q->whereNotIn('status', RequestStatus::closedValues())->where('food_safety_impact', true),
                 'maintenanceRequests as temporary_repairs' => fn (Builder $q) => $q->where('is_temporary_repair', true)->whereHas('followUps', fn (Builder $f) => $f->whereNotIn('status', RequestStatus::closedValues())),
             ])
+            ->inBranch($filters->branchId)
             ->when($filters->departmentId, fn (Builder $q) => $q->where('department_id', $filters->departmentId))
             ->orderBy('code')
             ->get()
