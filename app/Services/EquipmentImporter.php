@@ -415,7 +415,8 @@ class EquipmentImporter
             return null;
         }
 
-        return $departments->first(fn (Department $d) => $this->normalize($d->name_ar) === $needle || $this->normalize($d->name_en) === $needle || (string) $d->id === $needle);
+        return $departments->first(fn (Department $d) => $this->normalize($d->localized_name) === $needle)
+            ?? $departments->first(fn (Department $d) => $this->normalize($d->name_ar) === $needle || $this->normalize($d->name_en) === $needle || (string) $d->id === $needle);
     }
 
     private function parseBool(mixed $value): ?bool
