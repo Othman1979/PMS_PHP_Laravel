@@ -127,7 +127,7 @@ class MaintenanceRequestController extends Controller
         }
 
         $given = array_filter($request->only(self::FILTER_KEYS), fn ($v) => $v !== null && $v !== '');
-        if ($given === [] && ! $request->has('page') && ! $request->boolean('all')) {
+        if ($given === [] && ! $request->hasAny(self::FILTER_KEYS) && ! $request->has('page') && ! $request->boolean('all')) {
             $saved = $request->session()->get($key, []);
             if ($saved !== []) {
                 return redirect()->route('requests.index', $saved);
