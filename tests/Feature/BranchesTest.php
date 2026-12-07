@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\MaintenanceRequest;
 use App\Models\Priority;
+use App\Models\Setting;
 use App\Models\User;
 use App\Reports\ReportFilters;
 use App\Services\RequestWorkflow;
@@ -124,10 +125,11 @@ class BranchesTest extends TestCase
         $mainRequest = $this->request($mainDepartment, 'Main fryer');
         $mainRequest->update(['food_safety_impact' => true]);
         $admin = $this->user('admin');
+        Setting::set(Setting::DASHBOARD_WIDGETS, 'food_safety');
 
         $this->actingAs($admin)->get('/?branch_id='.$marj->id)->assertOk()
             ->assertViewHas('foodSafety', fn (array $f) => $f['openFaults'] === 0)
-            ->assertSee(route('requests.index', ['food_safety' => 1, 'branch_id' => $marj->id]), false);
+            ->assertSee(route('requests.index', ['food_safety' => 1, 'branch_id' => $marj->id]));
         $this->get('/')->assertViewHas('foodSafety', fn (array $f) => $f['openFaults'] >= 1);
 
         $this->get(route('requests.index', ['branch_id' => $marj->id]))->assertOk()->assertDontSee($mainRequest->request_number);
