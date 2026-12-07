@@ -6,6 +6,7 @@ use App\Enums\CalibrationStatus;
 use App\Enums\EquipmentStatus;
 use App\Enums\RequestStatus;
 use App\Events\RequestChanged;
+use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\MaintenanceRequest;
@@ -38,29 +39,34 @@ class DashboardController extends Controller
         }
 
         $user = $request->user();
+        $multiBranch = Branch::isMulti();
+        $branchId = $multiBranch ? ($request->integer('branch_id') ?: null) : null;
         $with = ['equipment', 'department', 'assignedTechnician', 'priority', 'teamMembers.user', 'createdBy'];
         $widgets = Setting::dashboardWidgets();
         $hasCharts = array_filter($widgets, fn (string $w) => str_starts_with($w, 'chart_')) !== [];
 
         return view('dashboard.index', [
             'widgets' => $widgets,
-            'technicianLoad' => in_array('technicians', $widgets, true) ? $this->technicianLoad($user) : collect(),
-            'stats' => $this->counters($user),
-            'openCards' => in_array('today_cards', $widgets, true) ? $this->openCards($user, $with) : collect(),
-            'recent' => MaintenanceRequest::with($with)->visibleTo($user)->latest()->latest('id')->take(8)->get(),
-            'critical' => MaintenanceRequest::with($with)->visibleTo($user)
+            'branches' => $multiBranch ? Branch::active()->ordered()->get() : collect(),
+            'branchId' => $branchId,
+            'technicianLoad' => in_array('technicians', $widgets, true) ? $this->technicianLoad($user, $branchId) : collect(),
+            'stats' => $this->counters($user, $branchId),
+            'openCards' => in_array('today_cards', $widgets, true) ? $this->openCards($user, $with, $branchId) : collect(),
+            'recent' => MaintenanceRequest::with($with)->visibleTo($user)->inBranch($branchId)->latest()->latest('id')->take(8)->get(),
+            'critical' => MaintenanceRequest::with($with)->visibleTo($user)->inBranch($branchId)
                 ->whereHas('priority', fn ($q) => $q->where('is_critical', true))
                 ->whereNotIn('status', [RequestStatus::Closed, RequestStatus::Cancelled])
                 ->latest()->take(5)->get(),
-            'warrantyExpiring' => Equipment::query()->where('has_warranty', true)
+            'warrantyExpiring' => Equipment::query()->inBranch($branchId)->where('has_warranty', true)
                 ->whereBetween('warranty_end', [today(), today()->addDays(60)])
                 ->orderBy('warranty_end')->get(),
             'foodSafety' => $user->canManage() || $user->canApproveFoodSafety() ? $this->foodSafety() : null,
             'pmDueSoon' => PreventiveMaintenancePlan::with('equipment')->where('is_active', true)
+                ->when($branchId, fn ($q) => $q->whereHas('equipment', fn ($e) => $e->inBranch($branchId)))
                 ->where('next_due_date', '<=', today()->addDays(14))
                 ->orderBy('next_due_date')->take(10)->get(),
             'now' => now()->toIso8601String(),
-            'charts' => $hasCharts ? $this->charts($user) : null,
+            'charts' => $hasCharts ? $this->charts($user, $branchId) : null,
         ]);
     }
 
@@ -70,18 +76,18 @@ class DashboardController extends Controller
      * @param  list<string>  $with
      * @return Collection<int, MaintenanceRequest>
      */
-    private function openCards(User $user, array $with): Collection
+    private function openCards(User $user, array $with, ?int $branchId): Collection
     {
-        return MaintenanceRequest::with($with)->visibleTo($user)
+        return MaintenanceRequest::with($with)->visibleTo($user)->inBranch($branchId)
             ->whereNotIn('status', [RequestStatus::Completed, RequestStatus::Closed, RequestStatus::Cancelled])
             ->orderByRaw(Priority::rankSql().' desc')->latest()->latest('id')
             ->take(60)->get();
     }
 
     /** Open requests per lead technician, split by stage. */
-    private function technicianLoad(User $user): Collection
+    private function technicianLoad(User $user, ?int $branchId): Collection
     {
-        $rows = MaintenanceRequest::query()->visibleTo($user)
+        $rows = MaintenanceRequest::query()->visibleTo($user)->inBranch($branchId)
             ->whereNotNull('assigned_technician_id')
             ->whereNotIn('status', RequestStatus::closedValues())
             ->selectRaw('assigned_technician_id, status, count(*) as c')
@@ -130,12 +136,12 @@ class DashboardController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function charts(User $user): array
+    private function charts(User $user, ?int $branchId): array
     {
-        $open = fn () => MaintenanceRequest::query()->visibleTo($user)->whereNotIn('status', RequestStatus::closedValues());
+        $open = fn () => MaintenanceRequest::query()->visibleTo($user)->inBranch($branchId)->whereNotIn('status', RequestStatus::closedValues());
         $start = today()->subDays(29);
         $days = collect(range(0, 29))->map(fn (int $i) => $start->copy()->addDays($i)->toDateString());
-        $perDay = fn (string $column) => MaintenanceRequest::query()->visibleTo($user)
+        $perDay = fn (string $column) => MaintenanceRequest::query()->visibleTo($user)->inBranch($branchId)
             ->where($column, '>=', $start)
             ->selectRaw("DATE({$column}) as d, count(*) as c")->groupBy('d')->pluck('c', 'd');
         $created = $perDay('created_at');
@@ -178,30 +184,32 @@ class DashboardController extends Controller
     public function stats(Request $request): JsonResponse
     {
         $user = $request->user();
+        $branchId = Branch::isMulti() ? ($request->integer('branch_id') ?: null) : null;
         $since = $request->date('since')?->setTimezone(config('app.timezone')) ?? now()->subMinute();
         $changes = MaintenanceRequest::with(['equipment', 'department', 'assignedTechnician', 'priority', 'teamMembers.user', 'createdBy'])
-            ->visibleTo($user)
+            ->visibleTo($user)->inBranch($branchId)
             ->where('updated_at', '>', $since)
             ->orderBy('updated_at')->take(20)->get()
             ->map(fn (MaintenanceRequest $r) => RequestChanged::payload($r, false, $since));
 
-        return response()->json([...$this->counters($user), 'changes' => $changes, 'now' => now()->toIso8601String()]);
+        return response()->json([...$this->counters($user, $branchId), 'changes' => $changes, 'now' => now()->toIso8601String()]);
     }
 
     /** @return array<string, mixed> */
-    private function counters(User $user): array
+    private function counters(User $user, ?int $branchId): array
     {
-        $byStatus = MaintenanceRequest::query()->visibleTo($user)->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
+        $requests = fn () => MaintenanceRequest::query()->visibleTo($user)->inBranch($branchId);
+        $byStatus = $requests()->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
         $count = fn (array $statuses) => collect($statuses)->sum(fn (RequestStatus $s) => (int) ($byStatus[$s->value] ?? 0));
 
         return [
             'open' => $count(self::OPEN),
             'inProgress' => $count([RequestStatus::InProgress]),
             'waitingParts' => $count([RequestStatus::WaitingParts]),
-            'requestsToday' => MaintenanceRequest::query()->visibleTo($user)->where('created_at', '>=', Carbon::today())->count(),
-            'completedToday' => MaintenanceRequest::query()->visibleTo($user)->where('completed_at', '>=', Carbon::today())->count(),
-            'totalEquipment' => Equipment::query()->count(),
-            'downEquipment' => Equipment::query()->where('status', EquipmentStatus::Down)->count(),
+            'requestsToday' => $requests()->where('created_at', '>=', Carbon::today())->count(),
+            'completedToday' => $requests()->where('completed_at', '>=', Carbon::today())->count(),
+            'totalEquipment' => Equipment::query()->inBranch($branchId)->count(),
+            'downEquipment' => Equipment::query()->inBranch($branchId)->where('status', EquipmentStatus::Down)->count(),
             'byStatus' => collect(RequestStatus::cases())->mapWithKeys(fn ($s) => [$s->value => (int) ($byStatus[$s->value] ?? 0)]),
         ];
     }

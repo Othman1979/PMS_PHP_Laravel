@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\EquipmentCategory;
 use App\Enums\Role;
+use App\Models\Branch;
 use App\Models\Checklist;
 use App\Models\Department;
 use App\Models\FaultCause;
@@ -22,11 +23,12 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         if (Department::query()->doesntExist()) {
+            $main = Branch::query()->firstOrCreate(['name_en' => 'Main Branch'], ['name_ar' => 'الفرع الرئيسي']);
             foreach ([
                 ['Kitchen', 'المطبخ'], ['Bar', 'البار'], ['Hall', 'الصالة'],
                 ['Warehouse', 'المستودع'], ['Management', 'الإدارة'],
             ] as [$en, $ar]) {
-                Department::create(['name_en' => $en, 'name_ar' => $ar]);
+                Department::create(['branch_id' => $main->id, 'name_en' => $en, 'name_ar' => $ar]);
             }
         }
 

@@ -10,7 +10,19 @@
             <span class="live-dot"></span> <span id="liveText">{{ __('Offline') }}</span>
         </span>
     </h2>
-    <a class="btn btn-primary" href="{{ route('requests.create') }}">+ {{ __('NewRequest') }}</a>
+    <div class="d-flex gap-2 align-items-center">
+        @if ($branches->isNotEmpty())
+            <form method="get" action="{{ route('home') }}">
+                <select name="branch_id" class="form-select" aria-label="{{ __('Branch') }}" onchange="this.form.submit()">
+                    <option value="">{{ __('AllBranches') }}</option>
+                    @foreach ($branches as $b)
+                        <option value="{{ $b->id }}" @selected($branchId === $b->id)>{{ $b->localized_name }}</option>
+                    @endforeach
+                </select>
+            </form>
+        @endif
+        <a class="btn btn-primary text-nowrap" href="{{ route('requests.create') }}">+ {{ __('NewRequest') }}</a>
+    </div>
 </div>
 
 @if ($show('counters'))
@@ -364,7 +376,7 @@
 <script>
 (function () {
     const T = @js(['newRequest' => __('NewRequest'), 'updated' => __('RequestUpdated'), 'view' => __('ViewDetails'), 'live' => __('Live'), 'offline' => __('Offline')]);
-    const STATS_URL = @js(route('dashboard.stats'));
+    const STATS_URL = @js(route('dashboard.stats', array_filter(['branch_id' => $branchId])));
     const RECENT_MAX = 8;
     const POLL_SLOW = 60000, POLL_FAST = 15000;
     const CHANNEL = @js(auth()->user()->canWatchAllRequests() ? 'staff' : 'department.'.auth()->user()->department_id);
@@ -469,7 +481,7 @@
     const seen = new Set();
     async function poll() {
         try {
-            const res = await fetch(STATS_URL + '?since=' + encodeURIComponent(since), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+            const res = await fetch(STATS_URL + (STATS_URL.includes('?') ? '&' : '?') + 'since=' + encodeURIComponent(since), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
             if (!res.ok) throw new Error(res.status);
             const s = await res.json();
             setLive(true);

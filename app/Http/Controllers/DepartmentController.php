@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\Department;
 use App\Models\MaintenanceRequest;
 use Illuminate\Http\RedirectResponse;
@@ -14,12 +15,16 @@ class DepartmentController extends Controller
     {
         return view('departments.index', [
             'departments' => Department::withCount(['users', 'equipment'])->ordered()->get(),
+            'multiBranch' => Branch::isMulti(),
         ]);
     }
 
     public function create(): View
     {
-        return view('departments.form', ['department' => new Department(['is_active' => true])]);
+        return view('departments.form', [
+            'department' => new Department(['is_active' => true, 'branch_id' => Branch::query()->ordered()->value('id')]),
+            'branches' => Branch::active()->ordered()->get(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -31,7 +36,10 @@ class DepartmentController extends Controller
 
     public function edit(Department $department): View
     {
-        return view('departments.form', ['department' => $department]);
+        return view('departments.form', [
+            'department' => $department,
+            'branches' => Branch::active()->orWhereKey($department->branch_id)->ordered()->get(),
+        ]);
     }
 
     public function update(Request $request, Department $department): RedirectResponse
@@ -62,7 +70,9 @@ class DepartmentController extends Controller
         $data = $request->validate([
             'name_en' => ['required', 'string', 'max:100'],
             'name_ar' => ['required', 'string', 'max:100'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
         ]);
+        $data['branch_id'] ??= Branch::query()->ordered()->value('id');
         $data['is_active'] = $request->boolean('is_active');
 
         return $data;
