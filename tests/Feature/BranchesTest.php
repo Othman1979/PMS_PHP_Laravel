@@ -126,7 +126,8 @@ class BranchesTest extends TestCase
         $admin = $this->user('admin');
 
         $this->actingAs($admin)->get('/?branch_id='.$marj->id)->assertOk()
-            ->assertViewHas('foodSafety', fn (array $f) => $f['openFaults'] === 0);
+            ->assertViewHas('foodSafety', fn (array $f) => $f['openFaults'] === 0)
+            ->assertSee(route('requests.index', ['food_safety' => 1, 'branch_id' => $marj->id]), false);
         $this->get('/')->assertViewHas('foodSafety', fn (array $f) => $f['openFaults'] >= 1);
 
         $this->get(route('requests.index', ['branch_id' => $marj->id]))->assertOk()->assertDontSee($mainRequest->request_number);
