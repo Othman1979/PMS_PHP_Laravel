@@ -117,4 +117,19 @@ class BranchesTest extends TestCase
         $this->assertSame([$marjRequest->id], $filters->requests()->pluck('id')->all());
         $this->assertTrue($filters->has('branch_id'));
     }
+
+    public function test_branch_dashboard_food_safety_and_all_branches_filter_ignore_other_branches(): void
+    {
+        [$marj, , $mainDepartment] = $this->secondBranch();
+        $mainRequest = $this->request($mainDepartment, 'Main fryer');
+        $mainRequest->update(['food_safety_impact' => true]);
+        $admin = $this->user('admin');
+
+        $this->actingAs($admin)->get('/?branch_id='.$marj->id)->assertOk()
+            ->assertViewHas('foodSafety', fn (array $f) => $f['openFaults'] === 0);
+        $this->get('/')->assertViewHas('foodSafety', fn (array $f) => $f['openFaults'] >= 1);
+
+        $this->get(route('requests.index', ['branch_id' => $marj->id]))->assertOk()->assertDontSee($mainRequest->request_number);
+        $this->get(route('requests.index', ['branch_id' => '']))->assertOk()->assertSee($mainRequest->request_number);
+    }
 }

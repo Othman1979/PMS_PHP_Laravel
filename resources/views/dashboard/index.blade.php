@@ -376,6 +376,7 @@
 <script>
 (function () {
     const T = @js(['newRequest' => __('NewRequest'), 'updated' => __('RequestUpdated'), 'view' => __('ViewDetails'), 'live' => __('Live'), 'offline' => __('Offline')]);
+    const BRANCH_DEPARTMENTS = @js($branchDepartmentIds);
     const STATS_URL = @js(route('dashboard.stats', array_filter(['branch_id' => $branchId])));
     const RECENT_MAX = 8;
     const POLL_SLOW = 60000, POLL_FAST = 15000;
@@ -521,6 +522,7 @@
     if (live && live.enabled) {
         let refresh = null;
         live.on(CHANNEL, 'request.changed', d => {
+            if (BRANCH_DEPARTMENTS && !BRANCH_DEPARTMENTS.includes(d.departmentId)) return;
             seen.add(d.id + ':' + d.updatedAt);
             showToast(d.isNew ? T.newRequest : T.updated + ' — ' + L(d.statusLabel), d);
             upsertRow(d);

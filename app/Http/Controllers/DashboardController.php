@@ -49,6 +49,7 @@ class DashboardController extends Controller
             'widgets' => $widgets,
             'branches' => $multiBranch ? Branch::active()->ordered()->get() : collect(),
             'branchId' => $branchId,
+            'branchDepartmentIds' => $branchId ? Department::query()->withoutEagerLoads()->where('branch_id', $branchId)->pluck('id') : null,
             'technicianLoad' => in_array('technicians', $widgets, true) ? $this->technicianLoad($user, $branchId) : collect(),
             'stats' => $this->counters($user, $branchId),
             'openCards' => in_array('today_cards', $widgets, true) ? $this->openCards($user, $with, $branchId) : collect(),
@@ -60,7 +61,7 @@ class DashboardController extends Controller
             'warrantyExpiring' => Equipment::query()->inBranch($branchId)->where('has_warranty', true)
                 ->whereBetween('warranty_end', [today(), today()->addDays(60)])
                 ->orderBy('warranty_end')->get(),
-            'foodSafety' => $user->canManage() || $user->canApproveFoodSafety() ? $this->foodSafety() : null,
+            'foodSafety' => $user->canManage() || $user->canApproveFoodSafety() ? $this->foodSafety($branchId) : null,
             'pmDueSoon' => PreventiveMaintenancePlan::with('equipment')->where('is_active', true)
                 ->when($branchId, fn ($q) => $q->whereHas('equipment', fn ($e) => $e->inBranch($branchId)))
                 ->where('next_due_date', '<=', today()->addDays(14))
@@ -119,18 +120,18 @@ class DashboardController extends Controller
     }
 
     /** @return array<string, mixed> HACCP attention items: open food-safety faults, calibration due/expired, equipment awaiting commissioning, overdue permanent repairs */
-    private function foodSafety(): array
+    private function foodSafety(?int $branchId): array
     {
-        $measuring = Equipment::query()->measuringDevices()->get();
+        $measuring = Equipment::query()->inBranch($branchId)->measuringDevices()->get();
 
         return [
-            'openFaults' => MaintenanceRequest::query()->where('food_safety_impact', true)->whereNotIn('status', RequestStatus::closedValues())->count(),
-            'awaitingRelease' => MaintenanceRequest::query()->where('status', RequestStatus::Completed)->whereNull('released_at')
+            'openFaults' => MaintenanceRequest::query()->inBranch($branchId)->where('food_safety_impact', true)->whereNotIn('status', RequestStatus::closedValues())->count(),
+            'awaitingRelease' => MaintenanceRequest::query()->inBranch($branchId)->where('status', RequestStatus::Completed)->whereNull('released_at')
                 ->whereHas('equipment', fn ($q) => $q->where('food_contact', true))->count(),
             'calibrationExpired' => $measuring->filter(fn (Equipment $e) => $e->calibrationStatus() === CalibrationStatus::Expired)->count(),
             'calibrationDueSoon' => $measuring->filter(fn (Equipment $e) => in_array($e->calibrationStatus(), [CalibrationStatus::DueSoon, CalibrationStatus::Missing], true))->count(),
-            'awaitingCommissioning' => Equipment::query()->foodSafetyRelevant()->whereNull('commissioned_at')->count(),
-            'permanentRepairOverdue' => MaintenanceRequest::query()->whereNotNull('follow_up_of_id')->whereNotIn('status', RequestStatus::closedValues())
+            'awaitingCommissioning' => Equipment::query()->inBranch($branchId)->foodSafetyRelevant()->whereNull('commissioned_at')->count(),
+            'permanentRepairOverdue' => MaintenanceRequest::query()->inBranch($branchId)->whereNotNull('follow_up_of_id')->whereNotIn('status', RequestStatus::closedValues())
                 ->where('due_at', '<', now())->count(),
         ];
     }
