@@ -59,12 +59,14 @@ class SettingController extends Controller
         return redirect()->route('settings.index')->with('ok', __('SettingsSaved'));
     }
 
-    /** Assignable users, plus the currently chosen one so saving other settings keeps them while they are inactive. */
+    /** Assignable users, plus the chosen technician or admin while inactive, so saving other settings keeps them. */
     private function autoAssignCandidates(): Builder
     {
         $chosenId = (int) Setting::get(Setting::AUTO_ASSIGN_TECHNICIAN);
 
-        return User::query()->where(fn (Builder $q) => $q->assignable()->orWhere('id', $chosenId));
+        return User::query()->where(fn (Builder $q) => $q->assignable()->orWhere(
+            fn (Builder $chosen) => $chosen->whereKey($chosenId)->whereIn('role', User::assignableRoles())->where('is_developer', false)
+        ));
     }
 
     public function backup(DatabaseBackup $backup): StreamedResponse
