@@ -79,7 +79,7 @@
     <div class="sheet">
         @foreach ($equipment as $e)
             <div class="label">
-                <img src="{{ route('equipment.qr', $e) }}" alt="{{ $urls[$e->id] }}">
+                <img src="{{ $qrImages[$e->id] }}" alt="{{ $urls[$e->id] }}">
                 <div class="min-w-0">
                     <div class="name">{{ $e->name }}</div>
                     <div class="code">{{ $e->code }}</div>

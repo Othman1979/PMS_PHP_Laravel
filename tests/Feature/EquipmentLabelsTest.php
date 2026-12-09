@@ -53,7 +53,9 @@ class EquipmentLabelsTest extends TestCase
             ->assertSee($a->code)
             ->assertSee($c->code)
             ->assertSee('id="layout"', false)
-            ->assertSee('100x50', false);
+            ->assertSee('100x50', false)
+            ->assertSee('src="data:image/svg+xml;base64,', false)
+            ->assertDontSee(route('equipment.qr', $a), false);
 
         if ($b->code !== $a->code && $b->code !== $c->code) {
             $response->assertDontSee('>'.$b->code.'<', false);
