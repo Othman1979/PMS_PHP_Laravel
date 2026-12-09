@@ -26,6 +26,8 @@ class SettingController extends Controller
 
         return view('settings.general', [
             'autoAssign' => Setting::bool(Setting::AUTO_ASSIGN),
+            'autoAssignTechnicianId' => (int) Setting::get(Setting::AUTO_ASSIGN_TECHNICIAN),
+            'technicians' => User::query()->assignable()->orderBy('full_name')->get(['id', 'full_name']),
             'escalateOverdue' => Setting::bool(Setting::ESCALATE_OVERDUE, true),
             'backupKeep' => (int) Setting::get(Setting::BACKUP_KEEP, '14'),
             'archiveDays' => Setting::archiveDays(),
@@ -38,18 +40,20 @@ class SettingController extends Controller
     {
         $data = $request->validate([
             'archive_days' => ['required', 'integer', 'min:1', 'max:3650'],
+            'auto_assign_technician_id' => ['nullable', 'integer', Rule::in(User::query()->assignable()->pluck('id')->all())],
             'backup_keep' => ['required', 'integer', 'min:1', 'max:365'],
             'dashboard_widgets' => ['nullable', 'array'],
             'dashboard_widgets.*' => [Rule::in(Setting::WIDGETS)],
-        ]);
+        ], [], ['auto_assign_technician_id' => __('AutoAssignTechnician')]);
 
         Setting::set(Setting::AUTO_ASSIGN, $request->boolean('auto_assign') ? '1' : '0');
+        Setting::set(Setting::AUTO_ASSIGN_TECHNICIAN, isset($data['auto_assign_technician_id']) ? (string) $data['auto_assign_technician_id'] : null);
         Setting::set(Setting::ESCALATE_OVERDUE, $request->boolean('escalate_overdue') ? '1' : '0');
         Setting::set(Setting::BACKUP_KEEP, (string) $data['backup_keep']);
         Setting::set(Setting::ARCHIVE_DAYS, (string) $data['archive_days']);
         Setting::set(Setting::DASHBOARD_WIDGETS, implode(',', array_intersect(Setting::WIDGETS, $data['dashboard_widgets'] ?? [])));
-        ActivityLog::record('settings_updated', null, sprintf('auto_assign=%d escalate_overdue=%d backup_keep=%d',
-            $request->boolean('auto_assign'), $request->boolean('escalate_overdue'), $data['backup_keep']));
+        ActivityLog::record('settings_updated', null, sprintf('auto_assign=%d auto_assign_technician=%s escalate_overdue=%d backup_keep=%d',
+            $request->boolean('auto_assign'), $data['auto_assign_technician_id'] ?? '-', $request->boolean('escalate_overdue'), $data['backup_keep']));
 
         return redirect()->route('settings.index')->with('ok', __('SettingsSaved'));
     }

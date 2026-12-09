@@ -143,6 +143,42 @@ class UxImprovementsTest extends TestCase
         $this->assertSame(RequestStatus::Assigned, $mr->fresh()->status);
     }
 
+    public function test_auto_assign_sends_new_requests_to_the_technician_chosen_in_settings(): void
+    {
+        $admin = $this->user('admin');
+        $this->actingAs($admin)->get('/settings')->assertOk()->assertSee('name="auto_assign_technician_id"', false);
+        $this->put('/settings', ['auto_assign' => '1', 'auto_assign_technician_id' => $admin->id, 'backup_keep' => 14, 'archive_days' => 1])
+            ->assertSessionHasNoErrors()->assertRedirect('/settings');
+
+        $mr = $this->newRequest()->fresh();
+
+        $this->assertSame(RequestStatus::Assigned, $mr->status);
+        $this->assertSame($admin->id, $mr->assigned_technician_id);
+        $this->assertDatabaseHas('request_timelines', ['request_id' => $mr->id, 'note' => __('AutoAssignedChosenNote')]);
+    }
+
+    public function test_auto_assign_falls_back_to_least_busy_when_chosen_technician_is_inactive(): void
+    {
+        $tech = $this->user('tech1');
+        Setting::set(Setting::AUTO_ASSIGN, '1');
+        Setting::set(Setting::AUTO_ASSIGN_TECHNICIAN, (string) $tech->id);
+        $tech->update(['is_active' => false]);
+
+        $mr = $this->newRequest()->fresh();
+
+        $this->assertSame(RequestStatus::Assigned, $mr->status);
+        $this->assertNotNull($mr->assigned_technician_id);
+        $this->assertNotSame($tech->id, $mr->assigned_technician_id);
+    }
+
+    public function test_settings_reject_a_non_assignable_auto_assign_user(): void
+    {
+        $this->actingAs($this->user('admin'))
+            ->put('/settings', ['auto_assign' => '1', 'auto_assign_technician_id' => $this->user('employee')->id, 'backup_keep' => 14, 'archive_days' => 1])
+            ->assertSessionHasErrors('auto_assign_technician_id');
+        $this->assertNull(Setting::get(Setting::AUTO_ASSIGN_TECHNICIAN));
+    }
+
     public function test_quick_screen_lists_employee_open_requests_and_full_history(): void
     {
         $mr = $this->newRequest();

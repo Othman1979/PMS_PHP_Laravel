@@ -12,6 +12,9 @@ class Setting extends Model
 {
     public const AUTO_ASSIGN = 'auto_assign';
 
+    /** User id that receives every auto-assigned request; empty means the least busy technician. */
+    public const AUTO_ASSIGN_TECHNICIAN = 'auto_assign_technician';
+
     public const ESCALATE_OVERDUE = 'escalate_overdue';
 
     public const BACKUP_KEEP = 'backup_keep';
