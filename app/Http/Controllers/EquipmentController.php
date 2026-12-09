@@ -65,9 +65,12 @@ class EquipmentController extends Controller
             ? Equipment::with('department')->whereKey($ids)->orderBy('code')->get()
             : $this->filter($request)->orderBy('code')->get();
 
+        $urls = $list->mapWithKeys(fn (Equipment $e) => [$e->id => $this->qr->quickRequestUrl($e->code)]);
+
         return view('equipment.labels', [
             'equipment' => $list,
-            'urls' => $list->mapWithKeys(fn (Equipment $e) => [$e->id => $this->qr->quickRequestUrl($e->code)]),
+            'urls' => $urls,
+            'qrImages' => $urls->map(fn (string $url) => 'data:image/svg+xml;base64,'.base64_encode($this->qr->svg($url))),
         ]);
     }
 
