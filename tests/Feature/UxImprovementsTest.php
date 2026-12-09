@@ -171,6 +171,20 @@ class UxImprovementsTest extends TestCase
         $this->assertNotSame($tech->id, $mr->assigned_technician_id);
     }
 
+    public function test_saving_settings_keeps_an_inactive_chosen_auto_assign_technician(): void
+    {
+        $tech = $this->user('tech1');
+        Setting::set(Setting::AUTO_ASSIGN_TECHNICIAN, (string) $tech->id);
+        $tech->update(['is_active' => false]);
+
+        $this->actingAs($this->user('admin'))->get('/settings')->assertOk()
+            ->assertSee('<option value="'.$tech->id.'" selected>', false);
+        $this->put('/settings', ['auto_assign' => '1', 'auto_assign_technician_id' => $tech->id, 'backup_keep' => 14, 'archive_days' => 1])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame((string) $tech->id, Setting::get(Setting::AUTO_ASSIGN_TECHNICIAN));
+    }
+
     public function test_settings_reject_a_non_assignable_auto_assign_user(): void
     {
         $this->actingAs($this->user('admin'))

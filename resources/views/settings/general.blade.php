@@ -17,7 +17,7 @@
                             <select id="auto_assign_technician_id" name="auto_assign_technician_id" class="form-select" style="max-width:320px">
                                 <option value="">{{ __('AutoAssignLeastBusy') }}</option>
                                 @foreach ($technicians as $technician)
-                                    <option value="{{ $technician->id }}" @selected((int) old('auto_assign_technician_id', $autoAssignTechnicianId) === $technician->id)>{{ $technician->full_name }}</option>
+                                    <option value="{{ $technician->id }}" @selected((int) old('auto_assign_technician_id', $autoAssignTechnicianId) === $technician->id)>{{ $technician->full_name }}@unless($technician->is_active) ({{ __('Inactive') }})@endunless</option>
                                 @endforeach
                             </select>
                             <div class="form-text">{{ __('AutoAssignTechnician_Hint') }}</div>
