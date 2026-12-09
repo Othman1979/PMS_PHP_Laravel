@@ -12,6 +12,17 @@
                             <label class="form-check-label fw-semibold" for="auto_assign">{{ __('AutoAssign') }}</label>
                             <div class="form-text">{{ __('AutoAssign_Hint') }}</div>
                         </div>
+                        <div class="mb-3 ms-4" id="autoAssignTechnicianBox" @unless($autoAssign) hidden @endunless>
+                            <label class="form-label fw-semibold" for="auto_assign_technician_id">{{ __('AutoAssignTechnician') }}</label>
+                            <select id="auto_assign_technician_id" name="auto_assign_technician_id" class="form-select" style="max-width:320px">
+                                <option value="">{{ __('AutoAssignLeastBusy') }}</option>
+                                @foreach ($technicians as $technician)
+                                    <option value="{{ $technician->id }}" @selected((int) old('auto_assign_technician_id', $autoAssignTechnicianId) === $technician->id)>{{ $technician->full_name }}@unless($technician->is_active) ({{ __('Inactive') }})@endunless</option>
+                                @endforeach
+                            </select>
+                            <div class="form-text">{{ __('AutoAssignTechnician_Hint') }}</div>
+                            @error('auto_assign_technician_id')<div class="text-danger small">{{ $message }}</div>@enderror
+                        </div>
                         <div class="form-check form-switch mb-3">
                             <input class="form-check-input" type="checkbox" role="switch" id="escalate_overdue" name="escalate_overdue" value="1" @checked($escalateOverdue)>
                             <label class="form-check-label fw-semibold" for="escalate_overdue">{{ __('EscalateOverdue') }}</label>
@@ -90,4 +101,11 @@
             </div>
         </div>
     </div>
+    <x-slot:scripts>
+        <script>
+            document.getElementById('auto_assign').addEventListener('change', e => {
+                document.getElementById('autoAssignTechnicianBox').hidden = !e.target.checked;
+            });
+        </script>
+    </x-slot:scripts>
 </x-layouts.app>
