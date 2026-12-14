@@ -118,7 +118,7 @@
     </div>
     <div class="sheet">
         @foreach ($items as $e)
-            <div class="label" data-id="{{ $e->id }}" data-printed="{{ $e->label_printed_at ? 1 : 0 }}">
+            <div class="label" data-id="{{ $e->id }}" data-code="{{ $e->code }}" data-printed="{{ $e->label_printed_at ? 1 : 0 }}">
                 <input type="checkbox" class="pick form-check-input" value="{{ $e->id }}" aria-label="{{ $e->code }}" @checked($selectAll || ! $e->label_printed_at)>
                 <span class="printed" @unless ($e->label_printed_at) hidden @endunless>{{ __('LabelPrintedOn', ['date' => $e->label_printed_at?->format('Y-m-d')]) }}</span>
                 <img src="{{ $qrImages[$e->id] }}" alt="{{ $urls[$e->id] }}">
@@ -255,13 +255,14 @@
                 var done = selected();
                 setTimeout(function () {
                     if (!confirm(confirmText.replace(':count', done.length))) return;
-                    var body = new FormData();
-                    done.forEach(function (l) { body.append('ids[]', l.getAttribute('data-id')); });
+                    var body = JSON.stringify({ labels: done.map(function (l) {
+                        return { id: Number(l.getAttribute('data-id')), code: l.getAttribute('data-code') };
+                    }) });
                     fetch(@json(route('equipment.labels.printed')), {
                         method: 'POST', body: body, credentials: 'same-origin',
-                        headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, 'Accept': 'application/json' }
+                        headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, 'Accept': 'application/json', 'Content-Type': 'application/json' }
                     }).then(function (r) { return r.ok ? r.json() : Promise.reject(r); }).then(function (res) {
-                        done.forEach(function (l) {
+                        done.filter(function (l) { return res.ids.indexOf(Number(l.getAttribute('data-id'))) !== -1; }).forEach(function (l) {
                             l.setAttribute('data-printed', '1');
                             var badge = l.querySelector('.printed');
                             badge.textContent = printedText.replace('__DATE__', res.date);

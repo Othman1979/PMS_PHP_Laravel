@@ -81,15 +81,24 @@ class EquipmentController extends Controller
         ]);
     }
 
-    /** Marks the labels the user confirmed as printed, so the labels page no longer preselects them. */
+    /** Marks the labels the user confirmed as printed, skipping any whose code changed since the page was opened. */
     public function markLabelsPrinted(Request $request): JsonResponse
     {
-        $data = $request->validate(['ids' => ['required', 'array'], 'ids.*' => ['integer']]);
+        $data = $request->validate([
+            'labels' => ['required', 'array'],
+            'labels.*.id' => ['required', 'integer'],
+            'labels.*.code' => ['required', 'string'],
+        ]);
 
-        $count = Equipment::query()->whereKey($data['ids'])->update(['label_printed_at' => now()]);
+        $printedCodes = collect($data['labels'])->pluck('code', 'id');
+        $ids = Equipment::query()->whereKey($printedCodes->keys())->get(['id', 'code'])
+            ->filter(fn (Equipment $e) => $printedCodes[$e->id] === $e->code)
+            ->modelKeys();
+
+        $count = Equipment::query()->whereKey($ids)->update(['label_printed_at' => now()]);
         ActivityLog::record('labels_printed', null, $count.' '.__('LabelsCount'));
 
-        return response()->json(['printed' => $count, 'date' => now()->format('Y-m-d')]);
+        return response()->json(['printed' => $count, 'ids' => $ids, 'date' => now()->format('Y-m-d')]);
     }
 
     public function create(): View

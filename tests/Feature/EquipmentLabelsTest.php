@@ -92,10 +92,10 @@ class EquipmentLabelsTest extends TestCase
     {
         [$a, $b] = Equipment::orderBy('code')->take(2)->get()->all();
 
-        $this->actingAs($this->user('employee'))->postJson(route('equipment.labels.printed'), ['ids' => [$a->id]])->assertForbidden();
+        $this->actingAs($this->user('employee'))->postJson(route('equipment.labels.printed'), ['labels' => [['id' => $a->id, 'code' => $a->code]]])->assertForbidden();
         $this->assertNull($a->fresh()->label_printed_at);
 
-        $this->actingAs($this->user('admin'))->postJson(route('equipment.labels.printed'), ['ids' => [$a->id]])
+        $this->actingAs($this->user('admin'))->postJson(route('equipment.labels.printed'), ['labels' => [['id' => $a->id, 'code' => $a->code], ['id' => $b->id, 'code' => 'STALE-CODE']]])
             ->assertOk()->assertJson(['printed' => 1]);
         $this->assertNotNull($a->fresh()->label_printed_at);
         $this->assertNull($b->fresh()->label_printed_at);
