@@ -13,6 +13,7 @@ use App\Models\Equipment;
 use App\Services\FileUploadService;
 use App\Services\QrCodeService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -65,13 +66,30 @@ class EquipmentController extends Controller
             ? Equipment::with('department')->whereKey($ids)->orderBy('code')->get()
             : $this->filter($request)->orderBy('code')->get();
 
+        $departmentOrder = Department::query()->ordered()->pluck('id')->flip();
+        $groups = $list->groupBy(fn (Equipment $e) => (int) $e->department_id)
+            ->sortBy(fn ($items, int $departmentId) => $departmentOrder[$departmentId] ?? PHP_INT_MAX);
+
         $urls = $list->mapWithKeys(fn (Equipment $e) => [$e->id => $this->qr->quickRequestUrl($e->code)]);
 
         return view('equipment.labels', [
             'equipment' => $list,
+            'groups' => $groups,
+            'selectAll' => $ids->isNotEmpty(),
             'urls' => $urls,
             'qrImages' => $urls->map(fn (string $url) => 'data:image/svg+xml;base64,'.base64_encode($this->qr->svg($url))),
         ]);
+    }
+
+    /** Marks the labels the user confirmed as printed, so the labels page no longer preselects them. */
+    public function markLabelsPrinted(Request $request): JsonResponse
+    {
+        $data = $request->validate(['ids' => ['required', 'array'], 'ids.*' => ['integer']]);
+
+        $count = Equipment::query()->whereKey($data['ids'])->update(['label_printed_at' => now()]);
+        ActivityLog::record('labels_printed', null, $count.' '.__('LabelsCount'));
+
+        return response()->json(['printed' => $count, 'date' => now()->format('Y-m-d')]);
     }
 
     public function create(): View
@@ -127,7 +145,11 @@ class EquipmentController extends Controller
         }
         $data = [...$data, ...$this->foodSafetyDocuments($request)];
 
-        $equipment->update($data);
+        $equipment->fill($data);
+        if ($equipment->isDirty('code')) {
+            $equipment->label_printed_at = null;
+        }
+        $equipment->save();
         ActivityLog::record('equipment_updated', $equipment, $equipment->code.' — '.$equipment->name);
 
         return redirect()->route('equipment.show', $equipment)->with('ok', __('Saved'));

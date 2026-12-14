@@ -4,6 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ __('PrintQrLabels') }} - {{ \App\Support\Branding::name() }}</title>
     <link rel="stylesheet" href="{{ asset('lib/bootstrap/dist/css/'.($rtl ? 'bootstrap.rtl.min.css' : 'bootstrap.min.css')) }}">
     <style>
@@ -15,6 +16,16 @@
         .toolbar .form-control { width: 5.5rem; }
         .toolbar label { font-size: .85rem; opacity: .85; margin-inline-end: .3rem; }
         .hint { font-size: .8rem; opacity: .75; flex-basis: 100%; }
+        .toolbar .btn-group .btn { font-size: .8rem; }
+
+        .dept-title { display: flex; align-items: center; gap: .6rem; margin: 1cm 1cm -.5cm; font-weight: 800; font-size: 1.1rem; color: #0f172a; }
+        .dept-title .count { font-weight: 600; font-size: .85rem; color: #475569; }
+        .dept[hidden] { display: none !important; }
+        .label { position: relative; cursor: pointer; transition: opacity .15s; }
+        .label .pick { position: absolute; top: .2cm; inset-inline-end: .2cm; width: 1.2rem; height: 1.2rem; margin: 0; cursor: pointer; }
+        .label .printed { position: absolute; bottom: .15cm; inset-inline-end: .25cm; font-size: .7rem; font-weight: 700; color: #166534; background: #dcfce7; border-radius: 1rem; padding: 0 .4rem; }
+        .label.off { opacity: .35; border-style: dotted; }
+        .label:not(.off) { border-color: #0f172a; border-style: solid; }
 
         .sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5cm, 1fr)); gap: .5cm; padding: 1cm; }
         .label { background: #fff; border: 2px dashed #94a3b8; border-radius: .4cm; padding: .4cm; display: flex; gap: .4cm; align-items: center; break-inside: avoid; page-break-inside: avoid; overflow: hidden; }
@@ -37,7 +48,13 @@
 
         @media print {
             body { background: #fff; }
-            .toolbar { display: none; }
+            .toolbar, .label .pick, .label .printed { display: none !important; }
+            .label.off, .dept.empty { display: none !important; }
+            .label:not(.off) { border-style: dashed; }
+            .dept-title { margin: 0 0 .3cm; font-size: .9rem; }
+            .dept-title .count, .dept-title input { display: none; }
+            .dept.page-break { break-before: page; page-break-before: always; }
+            body.roll .dept-title { display: none; }
             .sheet { padding: 0; gap: .4cm; grid-template-columns: repeat(2, 1fr); }
             .label { border-color: #64748b; }
             body.roll .sheet { display: block; padding: 0; }
@@ -49,7 +66,23 @@
 </head>
 <body>
     <div class="toolbar">
-        <button class="btn btn-warning fw-bold" onclick="window.print()">{{ __('Print') }} ({{ $equipment->count() }} {{ __('LabelsCount') }})</button>
+        <button class="btn btn-warning fw-bold" id="printBtn" type="button">{{ __('Print') }} (<span id="selCount">0</span> {{ __('LabelsCount') }})</button>
+        @if ($groups->count() > 1)
+            <span>
+                <label for="deptFilter">{{ __('Department') }}</label>
+                <select id="deptFilter" class="form-select form-select-sm">
+                    <option value="">{{ __('AllDepartments') }} ({{ $equipment->count() }})</option>
+                    @foreach ($groups as $departmentId => $items)
+                        <option value="{{ $departmentId }}">{{ $items->first()->department?->localized_name ?? '-' }} ({{ $items->count() }})</option>
+                    @endforeach
+                </select>
+            </span>
+        @endif
+        <span class="btn-group btn-group-sm" role="group">
+            <button type="button" class="btn btn-outline-light" data-select="unprinted">{{ __('LabelsSelectUnprinted') }}</button>
+            <button type="button" class="btn btn-outline-light" data-select="all">{{ __('SelectAll') }}</button>
+            <button type="button" class="btn btn-outline-light" data-select="none">{{ __('ClearSelection') }}</button>
+        </span>
         <span>
             <label for="layout">{{ __('LabelLayout') }}</label>
             <select id="layout" class="form-select form-select-sm">
@@ -74,11 +107,20 @@
             </span>
         </span>
         <a class="btn btn-outline-light btn-sm" href="javascript:history.back()">{{ __('Back') }}</a>
-        <span class="hint" id="hint">{{ __('QrHint') }}</span>
+        <span class="hint"><span id="hint">{{ __('QrHint') }}</span> {{ __('LabelsPickHint') }}</span>
+    </div>
+    @foreach ($groups as $departmentId => $items)
+    <section class="dept" data-dept="{{ $departmentId }}">
+    <div class="dept-title">
+        <input type="checkbox" class="form-check-input m-0" data-dept-toggle aria-label="{{ $items->first()->department?->localized_name }}">
+        <span>{{ $items->first()->department?->localized_name ?? '-' }}</span>
+        <span class="count">(<span data-dept-count>0</span> / {{ $items->count() }})</span>
     </div>
     <div class="sheet">
-        @foreach ($equipment as $e)
-            <div class="label">
+        @foreach ($items as $e)
+            <div class="label" data-id="{{ $e->id }}" data-printed="{{ $e->label_printed_at ? 1 : 0 }}">
+                <input type="checkbox" class="pick form-check-input" value="{{ $e->id }}" aria-label="{{ $e->code }}" @checked($selectAll || ! $e->label_printed_at)>
+                <span class="printed" @unless ($e->label_printed_at) hidden @endunless>{{ __('LabelPrintedOn', ['date' => $e->label_printed_at?->format('Y-m-d')]) }}</span>
                 <img src="{{ $qrImages[$e->id] }}" alt="{{ $urls[$e->id] }}">
                 <div class="min-w-0">
                     <div class="name">{{ $e->name }}</div>
@@ -89,6 +131,8 @@
             </div>
         @endforeach
     </div>
+    </section>
+    @endforeach
     <script>
         (function () {
             var KEY = 'cmms.labels';
@@ -140,6 +184,95 @@
             [layout, size, lw, lh].forEach(function (el) { el.addEventListener('change', apply); el.addEventListener('input', apply); });
             apply();
             window.addEventListener('beforeprint', function () { fitCodes(document.body.classList.contains('roll')); });
+        })();
+
+        (function () {
+            var depts = Array.prototype.slice.call(document.querySelectorAll('.dept'));
+            var labels = Array.prototype.slice.call(document.querySelectorAll('.label'));
+            var deptFilter = document.getElementById('deptFilter');
+            var selCount = document.getElementById('selCount');
+            var printedText = @json(__('LabelPrintedOn', ['date' => '__DATE__']));
+            var confirmText = @json(__('LabelsConfirmPrinted'));
+            var printing = false;
+
+            function box(label) { return label.querySelector('.pick'); }
+            function visible(el) { return !el.closest('.dept').hidden; }
+            function selected() { return labels.filter(function (l) { return visible(l) && box(l).checked; }); }
+
+            function refresh() {
+                var firstShown = true;
+                depts.forEach(function (d) {
+                    var own = labels.filter(function (l) { return l.closest('.dept') === d; });
+                    var n = own.filter(function (l) { return box(l).checked; }).length;
+                    var toggle = d.querySelector('[data-dept-toggle]');
+                    toggle.checked = n > 0 && n === own.length;
+                    toggle.indeterminate = n > 0 && n < own.length;
+                    d.querySelector('[data-dept-count]').textContent = n;
+                    d.classList.toggle('empty', n === 0);
+                    d.classList.toggle('page-break', !d.hidden && n > 0 && !firstShown);
+                    if (!d.hidden && n > 0) firstShown = false;
+                });
+                labels.forEach(function (l) { l.classList.toggle('off', !box(l).checked); });
+                selCount.textContent = selected().length;
+            }
+
+            labels.forEach(function (l) {
+                l.addEventListener('click', function (e) {
+                    if (e.target !== box(l)) box(l).checked = !box(l).checked;
+                    refresh();
+                });
+            });
+            depts.forEach(function (d) {
+                d.querySelector('[data-dept-toggle]').addEventListener('change', function (e) {
+                    d.querySelectorAll('.pick').forEach(function (b) { b.checked = e.target.checked; });
+                    refresh();
+                });
+            });
+            document.querySelectorAll('[data-select]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var mode = btn.getAttribute('data-select');
+                    labels.filter(visible).forEach(function (l) {
+                        box(l).checked = mode === 'all' || (mode === 'unprinted' && l.getAttribute('data-printed') !== '1');
+                    });
+                    refresh();
+                });
+            });
+            if (deptFilter) {
+                deptFilter.addEventListener('change', function () {
+                    depts.forEach(function (d) { d.hidden = deptFilter.value !== '' && d.getAttribute('data-dept') !== deptFilter.value; });
+                    refresh();
+                });
+            }
+
+            document.getElementById('printBtn').addEventListener('click', function () {
+                if (selected().length === 0) { alert(@json(__('LabelsNoneSelected'))); return; }
+                window.print();
+            });
+            window.addEventListener('beforeprint', function () { printing = selected().length > 0; });
+            window.addEventListener('afterprint', function () {
+                if (!printing) return;
+                printing = false;
+                var done = selected();
+                setTimeout(function () {
+                    if (!confirm(confirmText.replace(':count', done.length))) return;
+                    var body = new FormData();
+                    done.forEach(function (l) { body.append('ids[]', l.getAttribute('data-id')); });
+                    fetch(@json(route('equipment.labels.printed')), {
+                        method: 'POST', body: body, credentials: 'same-origin',
+                        headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, 'Accept': 'application/json' }
+                    }).then(function (r) { return r.ok ? r.json() : Promise.reject(r); }).then(function (res) {
+                        done.forEach(function (l) {
+                            l.setAttribute('data-printed', '1');
+                            var badge = l.querySelector('.printed');
+                            badge.textContent = printedText.replace('__DATE__', res.date);
+                            badge.hidden = false;
+                            box(l).checked = false;
+                        });
+                        refresh();
+                    }).catch(function () { alert(@json(__('Error'))); });
+                }, 300);
+            });
+            refresh();
         })();
     </script>
 </body>
