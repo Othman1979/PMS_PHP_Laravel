@@ -45,8 +45,8 @@
         body.roll .label .printed { bottom: auto; top: 50%; transform: translateY(-50%); inset-inline-end: auto; inset-inline-start: calc(100% + 3mm); white-space: nowrap; }
         body.roll .label .min-w-0 { display: none; }
         body.roll .label img { width: auto; height: 100%; max-width: 100%; min-height: 0; aspect-ratio: 1; }
-        body.roll .label .roll-dept { display: block; max-width: 100%; font-weight: 800; font-size: 10pt; line-height: 1.2; white-space: nowrap; overflow: hidden; }
-        body.roll .label .roll-name { display: -webkit-box; max-width: 100%; font-weight: 800; font-size: 16pt; line-height: 1.15; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        body.roll .label .roll-dept { display: block; max-width: 100%; font-weight: 800; font-size: min(10pt, calc(var(--lh) * .088)); line-height: 1.2; white-space: nowrap; overflow: hidden; }
+        body.roll .label .roll-name { display: -webkit-box; max-width: 100%; font-weight: 800; font-size: min(16pt, calc(var(--lh) * .141)); line-height: 1.15; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
         @media print {
             body { background: #fff; }
