@@ -102,6 +102,7 @@ Route::middleware('auth')->group(function () {
     Route::controller(EquipmentController::class)->prefix('equipment')->name('equipment.')->group(function () {
         Route::get('/', 'index')->name('index')->middleware('can:equipment.view');
         Route::get('/labels', 'labels')->name('labels')->middleware('can:equipment.manage');
+        Route::post('/labels/printed', 'markLabelsPrinted')->name('labels.printed')->middleware('can:equipment.manage');
         Route::post('/{equipment}/calibrations', 'calibrate')->name('calibrate')->middleware('can:equipment.calibrate');
         Route::post('/{equipment}/commission', 'commission')->name('commission')->middleware('can:equipment.commission');
         Route::controller(EquipmentImportController::class)->prefix('import')->name('import.')->middleware('can:equipment.manage')->group(function () {

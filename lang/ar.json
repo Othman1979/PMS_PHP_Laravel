@@ -943,5 +943,13 @@
     "EditBranch": "تعديل الفرع",
     "BranchNameEn": "اسم الفرع (إنجليزي)",
     "BranchNameAr": "اسم الفرع (عربي)",
-    "AllBranches": "كل الفروع"
+    "AllBranches": "كل الفروع",
+    "Activity_labels_printed": "طباعة ملصقات QR",
+    "LabelPrintedOn": "طُبع :date",
+    "LabelsSelectUnprinted": "غير المطبوع",
+    "LabelsNoneSelected": "حدد ملصقاً واحداً على الأقل.",
+    "LabelsConfirmPrinted": "هل طُبعت :count ملصقات بنجاح؟\nستُعلَّم كمطبوعة، ولن تُحدَّد تلقائياً في المرة القادمة.",
+    "LabelsSelected": "محدد",
+    "AllDepartments": "كل الأقسام",
+    "LabelsPickHint": "اضغط على الملصق لتحديده أو إلغاء تحديده. غير المطبوع محدد تلقائياً."
 }
