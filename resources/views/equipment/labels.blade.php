@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="{{ asset('lib/bootstrap/dist/css/'.($rtl ? 'bootstrap.rtl.min.css' : 'bootstrap.min.css')) }}">
     <style>
         @font-face { font-family: "Noto Kufi Arabic"; font-weight: 100 900; font-display: swap; src: url("{{ asset('fonts/noto-kufi-arabic/NotoKufiArabic-arabic.woff2') }}") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }
-        :root { --lw: 100mm; --lh: 50mm; --qr: min(calc(var(--lh) - 6mm), calc(var(--lw) * .42)); }
+        :root { --lw: 100mm; --lh: 50mm; }
         body { background: #eef2f7; font-family: "Noto Kufi Arabic", "Segoe UI", system-ui, Tahoma, Arial, sans-serif; }
         .toolbar { position: sticky; top: 0; background: #0f172a; color: #fff; padding: .6rem 1rem; display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; z-index: 5; }
         .toolbar .form-select, .toolbar .form-control { width: auto; display: inline-block; }
@@ -37,14 +37,16 @@
 
         /* Label-printer mode: each label is exactly one page of the roll. */
         body.roll .sheet { display: flex; flex-direction: column; align-items: center; gap: .4cm; padding: .6cm; }
-        body.roll .label { width: var(--lw); height: var(--lh); border-radius: 0; border: 1px solid #94a3b8; padding: 2mm 3mm; gap: 3mm; box-sizing: border-box; }
-        body.roll .label img { width: var(--qr); height: var(--qr); }
-        body.roll .label .min-w-0 { display: flex; flex-direction: column; justify-content: center; flex: 1; min-width: 0; overflow: hidden; height: 100%; }
-        body.roll .label .name { font-size: calc(var(--lh) * .14); line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-        body.roll .label .code { font-size: calc(var(--lh) * .12); white-space: nowrap; overflow: hidden; }
-        body.roll .label .meta { font-size: calc(var(--lh) * .09); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        body.roll .label .scan { font-size: calc(var(--lh) * .09); padding: 1px 4px; margin-top: 1mm; align-self: flex-start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-        body.roll.small .label .meta, body.roll.small .label .scan { display: none; }
+        /* Roll labels stack department (top), QR (middle, fills the free height) and equipment name (bottom, 16pt). */
+        .label .roll-dept, .label .roll-name { display: none; }
+        body.roll .label { width: var(--lw); height: var(--lh); border-radius: 0; border: 1px solid #94a3b8; padding: 1.5mm 2mm; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; align-items: center; gap: .8mm; text-align: center; }
+        body.roll .label { overflow: visible; }
+        body.roll .label .pick { top: 50%; transform: translateY(-50%); inset-inline-end: calc(100% + 3mm); }
+        body.roll .label .printed { bottom: auto; top: 50%; transform: translateY(-50%); inset-inline-end: auto; inset-inline-start: calc(100% + 3mm); white-space: nowrap; }
+        body.roll .label .min-w-0 { display: none; }
+        body.roll .label img { width: auto; height: 100%; max-width: 100%; min-height: 0; aspect-ratio: 1; }
+        body.roll .label .roll-dept { display: block; max-width: 100%; font-weight: 800; font-size: 10pt; line-height: 1.2; white-space: nowrap; overflow: hidden; }
+        body.roll .label .roll-name { display: -webkit-box; max-width: 100%; font-weight: 800; font-size: 16pt; line-height: 1.15; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
         @media print {
             body { background: #fff; }
@@ -58,7 +60,7 @@
             .sheet { padding: 0; gap: .4cm; grid-template-columns: repeat(2, 1fr); }
             .label { border-color: #64748b; }
             body.roll .sheet { display: block; padding: 0; }
-            body.roll .label { margin: 0; border: 0; page-break-after: always; break-after: page; }
+            body.roll .label { margin: 0; border: 0; overflow: hidden; page-break-after: always; break-after: page; }
             body.roll .label:last-child { page-break-after: auto; break-after: auto; }
         }
     </style>
@@ -96,7 +98,7 @@
                 <option value="100x50">100 × 50 mm</option>
                 <option value="80x50">80 × 50 mm</option>
                 <option value="70x40">70 × 40 mm</option>
-                <option value="60x40">60 × 40 mm</option>
+                <option value="60x40" selected>60 × 40 mm</option>
                 <option value="50x30">50 × 30 mm</option>
                 <option value="40x30">40 × 30 mm</option>
                 <option value="custom">{{ __('LabelCustom') }}</option>
@@ -121,7 +123,9 @@
             <div class="label" data-id="{{ $e->id }}" data-code="{{ $e->code }}" data-printed="{{ $e->label_printed_at ? 1 : 0 }}">
                 <input type="checkbox" class="pick form-check-input" value="{{ $e->id }}" aria-label="{{ $e->code }}" @checked($selectAll || ! $e->label_printed_at)>
                 <span class="printed" @unless ($e->label_printed_at) hidden @endunless>{{ __('LabelPrintedOn', ['date' => $e->label_printed_at?->format('Y-m-d')]) }}</span>
+                <div class="roll-dept">{{ $e->department?->localized_name }}</div>
                 <img src="{{ $qrImages[$e->id] }}" alt="{{ $urls[$e->id] }}">
+                <div class="roll-name">{{ $e->name }}</div>
                 <div class="min-w-0">
                     <div class="name">{{ $e->name }}</div>
                     <div class="code">{{ $e->code }}</div>
@@ -159,7 +163,6 @@
                 sizeBox.hidden = !roll;
                 customBox.hidden = size.value !== 'custom';
                 document.body.classList.toggle('roll', roll);
-                document.body.classList.toggle('small', roll && (h < 35 || w < 70));
                 document.documentElement.style.setProperty('--lw', w + 'mm');
                 document.documentElement.style.setProperty('--lh', h + 'mm');
                 pageStyle.textContent = roll ? '@page { size: ' + w + 'mm ' + h + 'mm; margin: 0; }' : '@page { size: A4; margin: 10mm; }';
@@ -168,9 +171,9 @@
                 fitCodes(roll);
             }
 
-            // Shrinks the equipment code until the whole code fits on the label (never clip it: EQ-0001 vs EQ-0002 must stay readable).
+            // Shrinks the department name until it fits on one line of the roll label instead of being clipped.
             function fitCodes(roll) {
-                document.querySelectorAll('.label .code').forEach(function (code) {
+                document.querySelectorAll('.label .roll-dept').forEach(function (code) {
                     code.style.fontSize = '';
                     if (!roll) return;
                     var px = parseFloat(getComputedStyle(code).fontSize);
