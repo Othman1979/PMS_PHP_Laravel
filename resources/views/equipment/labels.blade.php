@@ -38,19 +38,27 @@
         /* Label-printer mode: each label is exactly one page of the roll. */
         body.roll .sheet { display: flex; flex-direction: column; align-items: center; gap: .4cm; padding: .6cm; }
         /* Roll labels stack department (top), QR (middle, fills the free height) and equipment name (bottom, 16pt). */
-        .label .roll-dept, .label .roll-name { display: none; }
+        .label .roll-dept, .label .roll-name, .label .side-code { display: none; }
         body.roll .label { width: var(--lw); height: var(--lh); border-radius: 0; border: 1px solid #94a3b8; padding: 1.5mm 2mm; box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; align-items: center; gap: .8mm; text-align: center; }
         body.roll .label { overflow: visible; }
         body.roll .label .pick { top: 50%; transform: translateY(-50%); inset-inline-end: calc(100% + 3mm); }
-        body.roll .label .printed { bottom: auto; top: 50%; transform: translateY(-50%); inset-inline-end: auto; inset-inline-start: calc(100% + 3mm); white-space: nowrap; }
+        body.roll .label .printed { bottom: auto; top: calc(50% + .2rem); inset-inline-end: auto; inset-inline-start: calc(100% + 3mm); white-space: nowrap; }
+        body.roll .label .side-code { display: block; position: absolute; bottom: calc(50% - .1rem); inset-inline-start: calc(100% + 3mm); font-family: monospace; font-weight: 700; font-size: .8rem; white-space: nowrap; direction: ltr; }
         body.roll .label .min-w-0 { display: none; }
         body.roll .label img { width: auto; height: 100%; max-width: 100%; min-height: 0; aspect-ratio: 1; }
         body.roll .label .roll-dept { display: block; max-width: 100%; font-weight: 800; font-size: min(10pt, calc(var(--lh) * .088)); line-height: 1.2; white-space: nowrap; overflow: hidden; }
+        @media (max-width: 576px) {
+            body.roll .sheet { align-items: safe center; }
+            body.roll .label { margin-bottom: 1.6rem; }
+            body.roll .label .pick { top: calc(100% + 1.5mm); transform: none; inset-inline-end: auto; inset-inline-start: 0; }
+            body.roll .label .side-code { bottom: auto; top: calc(100% + 1.5mm); inset-inline-start: 1.8rem; }
+            body.roll .label .printed { top: calc(100% + 1.5mm); inset-inline-start: auto; inset-inline-end: 0; }
+        }
         body.roll .label .roll-name { display: -webkit-box; max-width: 100%; font-weight: 800; font-size: min(16pt, calc(var(--lh) * .141)); line-height: 1.15; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
         @media print {
             body { background: #fff; }
-            .toolbar, .label .pick, .label .printed { display: none !important; }
+            .toolbar, .label .pick, .label .printed, .label .side-code { display: none !important; }
             .label.off, .dept.empty { display: none !important; }
             .label:not(.off) { border-style: dashed; }
             .dept-title { margin: 0 0 .3cm; font-size: .9rem; }
@@ -126,6 +134,7 @@
                 <div class="roll-dept">{{ $e->department?->localized_name }}</div>
                 <img src="{{ $qrImages[$e->id] }}" alt="{{ $urls[$e->id] }}">
                 <div class="roll-name">{{ $e->name }}</div>
+                <span class="side-code">{{ $e->code }}</span>
                 <div class="min-w-0">
                     <div class="name">{{ $e->name }}</div>
                     <div class="code">{{ $e->code }}</div>
