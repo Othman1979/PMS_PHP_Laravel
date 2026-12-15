@@ -43,7 +43,7 @@
         body.roll .label { overflow: visible; }
         body.roll .label .pick { top: 50%; transform: translateY(-50%); inset-inline-end: calc(100% + 3mm); }
         body.roll .label .printed { bottom: auto; top: calc(50% + .2rem); inset-inline-end: auto; inset-inline-start: calc(100% + 3mm); white-space: nowrap; }
-        body.roll .label .side-code { display: block; position: absolute; bottom: calc(50% - .1rem); inset-inline-start: calc(100% + 3mm); font-family: monospace; font-weight: 700; font-size: .8rem; white-space: nowrap; direction: ltr; }
+        body.roll .label .side-code { display: block; position: absolute; bottom: calc(50% - .1rem); inset-inline-start: calc(100% + 3mm); font-family: monospace; font-weight: 700; font-size: .8rem; white-space: nowrap; unicode-bidi: plaintext; }
         body.roll .label .min-w-0 { display: none; }
         body.roll .label img { width: auto; height: 100%; max-width: 100%; min-height: 0; aspect-ratio: 1; }
         body.roll .label .roll-dept { display: block; max-width: 100%; font-weight: 800; font-size: min(10pt, calc(var(--lh) * .088)); line-height: 1.2; white-space: nowrap; overflow: hidden; }
