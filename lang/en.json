@@ -923,5 +923,13 @@
     "EditField_postpone_reason_id": "Postpone reason",
     "EditField_resolution_notes": "Resolution notes",
     "EditField_technician_notes": "Technician notes",
-    "EditField_food_safety_impact": "Food safety impact"
+    "EditField_food_safety_impact": "Food safety impact",
+    "Branches": "Branches",
+    "Branch": "Branch",
+    "ManageBranches": "Manage branches",
+    "AddBranch": "Add branch",
+    "EditBranch": "Edit branch",
+    "BranchNameEn": "Branch name (English)",
+    "BranchNameAr": "Branch name (Arabic)",
+    "AllBranches": "All branches"
 }

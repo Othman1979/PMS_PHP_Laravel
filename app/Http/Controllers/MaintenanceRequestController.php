@@ -9,6 +9,7 @@ use App\Enums\RequestStatus;
 use App\Enums\Role;
 use App\Events\RequestChanged;
 use App\Models\ActivityLog;
+use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\FaultCause;
@@ -34,7 +35,7 @@ class MaintenanceRequestController extends Controller
 {
     public function __construct(private RequestWorkflow $workflow) {}
 
-    private const FILTER_KEYS = ['status', 'department_id', 'user', 'overdue', 'food_safety', 'archived', 'q'];
+    private const FILTER_KEYS = ['status', 'branch_id', 'department_id', 'user', 'overdue', 'food_safety', 'archived', 'q'];
 
     public function index(Request $request): View|RedirectResponse
     {
@@ -53,13 +54,15 @@ class MaintenanceRequestController extends Controller
 
         $status = RequestStatus::tryFrom((string) ($filters['status'] ?? ''));
         $departmentId = (int) ($filters['department_id'] ?? 0) ?: null;
+        $multiBranch = Branch::isMulti();
+        $branchId = $multiBranch ? ((int) ($filters['branch_id'] ?? 0) ?: null) : null;
         $createdBy = trim((string) ($filters['user'] ?? ''));
         $overdue = (bool) ($filters['overdue'] ?? false);
         $foodSafety = (bool) ($filters['food_safety'] ?? false);
         $search = trim((string) ($filters['q'] ?? ''));
         $archived = (bool) ($filters['archived'] ?? false) && $user->can(Permission::RequestsArchiveView->value);
 
-        $base = MaintenanceRequest::query()->visibleTo($user)->archived($archived)
+        $base = MaintenanceRequest::query()->visibleTo($user)->archived($archived)->inBranch($branchId)
             ->when($departmentId, fn ($q) => $q->where('department_id', $departmentId))
             ->when($createdBy !== '', fn ($q) => $q->whereHas('createdBy', fn ($u) => $u
                 ->where('full_name', 'like', "%{$createdBy}%")->orWhere('username', 'like', "%{$createdBy}%")))
@@ -91,6 +94,8 @@ class MaintenanceRequestController extends Controller
             'title' => $title,
             'status' => $status,
             'departmentId' => $departmentId,
+            'branchId' => $branchId,
+            'branches' => $multiBranch ? Branch::active()->ordered()->get() : collect(),
             'createdBy' => $createdBy,
             'overdue' => $overdue,
             'foodSafety' => $foodSafety,
@@ -102,7 +107,7 @@ class MaintenanceRequestController extends Controller
             'counts' => $counts,
             'overdueCount' => $overdueCount,
             'technicians' => $request->user()->canManage() ? User::query()->assignable()->orderBy('full_name')->get(['id', 'full_name']) : collect(),
-            'departments' => Department::query()->where('is_active', true)->orderBy('name_en')->get(),
+            'departments' => Department::query()->where('is_active', true)->inBranch($branchId)->ordered()->get(),
         ]);
     }
 
@@ -122,7 +127,7 @@ class MaintenanceRequestController extends Controller
         }
 
         $given = array_filter($request->only(self::FILTER_KEYS), fn ($v) => $v !== null && $v !== '');
-        if ($given === [] && ! $request->has('page') && ! $request->boolean('all')) {
+        if ($given === [] && ! $request->hasAny(self::FILTER_KEYS) && ! $request->has('page') && ! $request->boolean('all')) {
             $saved = $request->session()->get($key, []);
             if ($saved !== []) {
                 return redirect()->route('requests.index', $saved);

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BranchController;
 use App\Http\Controllers\ChecklistController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
@@ -184,6 +185,7 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware('can:settings.manage')->group(function () {
+        Route::resource('branches', BranchController::class)->except('show');
         Route::resource('departments', DepartmentController::class)->except('show');
         Route::resource('priorities', PriorityController::class)->except('show');
         Route::resource('fault-types', FaultTypeController::class)->except('show');

@@ -931,5 +931,13 @@
     "EditField_postpone_reason_id": "سبب التأجيل",
     "EditField_resolution_notes": "ملاحظات الحل",
     "EditField_technician_notes": "ملاحظات الفني",
-    "EditField_food_safety_impact": "التأثير على سلامة الغذاء"
+    "EditField_food_safety_impact": "التأثير على سلامة الغذاء",
+    "Branches": "الفروع",
+    "Branch": "الفرع",
+    "ManageBranches": "إدارة الفروع",
+    "AddBranch": "إضافة فرع",
+    "EditBranch": "تعديل الفرع",
+    "BranchNameEn": "اسم الفرع (إنجليزي)",
+    "BranchNameAr": "اسم الفرع (عربي)",
+    "AllBranches": "كل الفروع"
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\StockMovementType;
+use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\FaultCause;
@@ -57,6 +58,7 @@ class ReportController extends Controller
     {
         return [
             'equipmentList' => $filters->has('equipment_id') ? Equipment::query()->with('department')->orderBy('code')->get(['id', 'code', 'name', 'department_id']) : collect(),
+            'branches' => $filters->has('branch_id') ? Branch::active()->ordered()->get() : collect(),
             'departments' => $filters->has('department_id') ? Department::active()->ordered()->get() : collect(),
             'technicians' => $filters->has('technician_id') ? User::query()->assignable()->orderBy('full_name')->get(['id', 'full_name']) : collect(),
             'faultTypes' => $filters->has('fault_type_id') ? FaultType::query()->ordered()->get() : collect(),
