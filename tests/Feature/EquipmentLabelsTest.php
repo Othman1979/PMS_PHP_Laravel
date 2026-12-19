@@ -66,10 +66,46 @@ class EquipmentLabelsTest extends TestCase
     {
         $count = Equipment::count();
 
-        $this->actingAs($this->user('admin'))->get(route('equipment.labels'))
-            ->assertOk()
-            ->assertSee("({$count} ");
+        $html = $this->actingAs($this->user('admin'))->get(route('equipment.labels'))->assertOk()->getContent();
+        $this->assertSame($count, substr_count($html, 'class="pick form-check-input"'));
 
         $this->actingAs($this->user('employee'))->get(route('equipment.labels'))->assertForbidden();
+    }
+
+    public function test_labels_page_groups_by_department_and_preselects_only_unprinted_labels(): void
+    {
+        [$printed, $fresh] = Equipment::orderBy('code')->take(2)->get()->all();
+        $printed->forceFill(['label_printed_at' => now()])->save();
+
+        $this->actingAs($this->user('admin'))->get(route('equipment.labels'))
+            ->assertOk()
+            ->assertSee('data-dept="'.$fresh->department_id.'"', false)
+            ->assertSee('class="pick form-check-input" value="'.$fresh->id.'" aria-label="'.$fresh->code.'" checked', false)
+            ->assertSee('class="pick form-check-input" value="'.$printed->id.'" aria-label="'.$printed->code.'" >', false);
+
+        $this->actingAs($this->user('admin'))->get(route('equipment.labels', ['ids' => [$printed->id]]))
+            ->assertOk()
+            ->assertSee('class="pick form-check-input" value="'.$printed->id.'" aria-label="'.$printed->code.'" checked', false);
+    }
+
+    public function test_confirmed_labels_are_marked_printed_and_a_code_change_clears_the_mark(): void
+    {
+        [$a, $b] = Equipment::orderBy('code')->take(2)->get()->all();
+
+        $this->actingAs($this->user('employee'))->postJson(route('equipment.labels.printed'), ['labels' => [['id' => $a->id, 'code' => $a->code]]])->assertForbidden();
+        $this->assertNull($a->fresh()->label_printed_at);
+
+        $this->actingAs($this->user('admin'))->postJson(route('equipment.labels.printed'), ['labels' => [['id' => $a->id, 'code' => $a->code], ['id' => $b->id, 'code' => 'STALE-CODE']]])
+            ->assertOk()->assertJson(['printed' => 1]);
+        $this->assertNotNull($a->fresh()->label_printed_at);
+        $this->assertNull($b->fresh()->label_printed_at);
+
+        $a->refresh();
+        $form = ['name' => $a->name, 'category' => $a->category->value, 'department_id' => $a->department_id, 'status' => $a->status->value];
+        $this->actingAs($this->user('admin'))->put(route('equipment.update', $a), [...$form, 'code' => $a->code, 'name' => 'Renamed'])->assertRedirect();
+        $this->assertNotNull($a->fresh()->label_printed_at);
+
+        $this->actingAs($this->user('admin'))->put(route('equipment.update', $a), [...$form, 'code' => 'EQ-RENAMED'])->assertRedirect();
+        $this->assertNull($a->fresh()->label_printed_at);
     }
 }

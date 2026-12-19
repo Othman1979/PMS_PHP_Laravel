@@ -935,5 +935,13 @@
     "EditBranch": "Edit branch",
     "BranchNameEn": "Branch name (English)",
     "BranchNameAr": "Branch name (Arabic)",
-    "AllBranches": "All branches"
+    "AllBranches": "All branches",
+    "Activity_labels_printed": "QR labels printed",
+    "LabelPrintedOn": "Printed :date",
+    "LabelsSelectUnprinted": "Not printed",
+    "LabelsNoneSelected": "Select at least one label.",
+    "LabelsConfirmPrinted": "Did the :count labels print correctly?\nThey will be marked as printed and won't be preselected next time.",
+    "LabelsSelected": "selected",
+    "AllDepartments": "All departments",
+    "LabelsPickHint": "Tap a label to select or unselect it. Labels not printed yet are preselected."
 }

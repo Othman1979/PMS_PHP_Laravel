@@ -36,6 +36,7 @@ class Equipment extends Model
             'last_maintenance_date' => 'date',
             'next_maintenance_date' => 'date',
             'purchase_price' => 'decimal:2',
+            'label_printed_at' => 'datetime',
             'has_warranty' => 'boolean',
             'food_contact' => 'boolean',
             'is_critical' => 'boolean',
