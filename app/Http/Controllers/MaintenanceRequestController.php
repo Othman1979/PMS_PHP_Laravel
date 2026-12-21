@@ -7,7 +7,9 @@ use App\Enums\EquipmentStatus;
 use App\Enums\Permission;
 use App\Enums\RequestStatus;
 use App\Enums\Role;
+use App\Events\RequestChanged;
 use App\Models\ActivityLog;
+use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\FaultCause;
@@ -33,7 +35,7 @@ class MaintenanceRequestController extends Controller
 {
     public function __construct(private RequestWorkflow $workflow) {}
 
-    private const FILTER_KEYS = ['status', 'department_id', 'user', 'overdue', 'food_safety', 'archived', 'q'];
+    private const FILTER_KEYS = ['status', 'branch_id', 'department_id', 'user', 'overdue', 'food_safety', 'archived', 'q'];
 
     public function index(Request $request): View|RedirectResponse
     {
@@ -52,13 +54,15 @@ class MaintenanceRequestController extends Controller
 
         $status = RequestStatus::tryFrom((string) ($filters['status'] ?? ''));
         $departmentId = (int) ($filters['department_id'] ?? 0) ?: null;
+        $multiBranch = Branch::isMulti();
+        $branchId = $multiBranch ? ((int) ($filters['branch_id'] ?? 0) ?: null) : null;
         $createdBy = trim((string) ($filters['user'] ?? ''));
         $overdue = (bool) ($filters['overdue'] ?? false);
         $foodSafety = (bool) ($filters['food_safety'] ?? false);
         $search = trim((string) ($filters['q'] ?? ''));
         $archived = (bool) ($filters['archived'] ?? false) && $user->can(Permission::RequestsArchiveView->value);
 
-        $base = MaintenanceRequest::query()->visibleTo($user)->archived($archived)
+        $base = MaintenanceRequest::query()->visibleTo($user)->archived($archived)->inBranch($branchId)
             ->when($departmentId, fn ($q) => $q->where('department_id', $departmentId))
             ->when($createdBy !== '', fn ($q) => $q->whereHas('createdBy', fn ($u) => $u
                 ->where('full_name', 'like', "%{$createdBy}%")->orWhere('username', 'like', "%{$createdBy}%")))
@@ -90,6 +94,8 @@ class MaintenanceRequestController extends Controller
             'title' => $title,
             'status' => $status,
             'departmentId' => $departmentId,
+            'branchId' => $branchId,
+            'branches' => $multiBranch ? Branch::active()->ordered()->get() : collect(),
             'createdBy' => $createdBy,
             'overdue' => $overdue,
             'foodSafety' => $foodSafety,
@@ -101,7 +107,7 @@ class MaintenanceRequestController extends Controller
             'counts' => $counts,
             'overdueCount' => $overdueCount,
             'technicians' => $request->user()->canManage() ? User::query()->assignable()->orderBy('full_name')->get(['id', 'full_name']) : collect(),
-            'departments' => Department::query()->where('is_active', true)->orderBy('name_en')->get(),
+            'departments' => Department::query()->where('is_active', true)->inBranch($branchId)->ordered()->get(),
         ]);
     }
 
@@ -121,7 +127,7 @@ class MaintenanceRequestController extends Controller
         }
 
         $given = array_filter($request->only(self::FILTER_KEYS), fn ($v) => $v !== null && $v !== '');
-        if ($given === [] && ! $request->has('page') && ! $request->boolean('all')) {
+        if ($given === [] && ! $request->hasAny(self::FILTER_KEYS) && ! $request->has('page') && ! $request->boolean('all')) {
             $saved = $request->session()->get($key, []);
             if ($saved !== []) {
                 return redirect()->route('requests.index', $saved);
@@ -244,6 +250,94 @@ class MaintenanceRequestController extends Controller
             'repairActions' => RepairAction::query()->active()->ordered()->get(),
             'postponeReasons' => PostponeReason::query()->active()->ordered()->get(),
         ]);
+    }
+
+    public function edit(MaintenanceRequest $maintenanceRequest): View
+    {
+        return view('requests.edit', [
+            'mr' => $maintenanceRequest,
+            'departments' => Department::query()->where('is_active', true)->orWhereKey($maintenanceRequest->department_id)->get(),
+            'equipment' => Equipment::query()->with('department')->orderBy('code')->get(),
+            'statuses' => RequestStatus::cases(),
+            'priorities' => Priority::query()->active()->orWhereKey($maintenanceRequest->priority_id)->ordered()->get(),
+            'faultTypes' => FaultType::query()->active()->orWhereKey($maintenanceRequest->fault_type_id)->ordered()->get(),
+            'faultCauses' => FaultCause::query()->active()->orWhereKey($maintenanceRequest->fault_cause_id)->ordered()->get(),
+            'repairActions' => RepairAction::query()->active()->orWhereKey($maintenanceRequest->repair_action_id)->ordered()->get(),
+            'postponeReasons' => PostponeReason::query()->active()->orWhereKey($maintenanceRequest->postpone_reason_id)->ordered()->get(),
+        ]);
+    }
+
+    /** Admin-only correction of any request field, including a direct status change, in every status. */
+    public function update(Request $request, MaintenanceRequest $maintenanceRequest): RedirectResponse
+    {
+        $data = $request->validate([
+            'status' => ['required', Rule::enum(RequestStatus::class)],
+            'department_id' => ['required', 'exists:departments,id'],
+            'equipment_id' => ['nullable', 'exists:equipment,id'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'description' => ['required', 'string', 'max:2000'],
+            'priority_id' => ['required', 'exists:priorities,id'],
+            'fault_type_id' => ['nullable', 'exists:fault_types,id'],
+            'fault_cause_id' => ['nullable', 'exists:fault_causes,id'],
+            'repair_action_id' => ['nullable', 'exists:repair_actions,id'],
+            'postpone_reason_id' => ['nullable', 'exists:postpone_reasons,id'],
+            'resolution_notes' => ['nullable', 'string', 'max:2000'],
+            'technician_notes' => ['nullable', 'string', 'max:2000'],
+            'loaded_at' => ['required', 'string'],
+        ]);
+        if ($maintenanceRequest->updated_at?->format('Y-m-d H:i:s') !== $data['loaded_at']) {
+            return redirect()->route('requests.edit', $maintenanceRequest)->withErrors(['loaded_at' => __('Error_StateChanged')]);
+        }
+        $admin = $request->user();
+        $to = RequestStatus::from($data['status']);
+        $equipment = isset($data['equipment_id']) ? Equipment::find($data['equipment_id']) : null;
+        $data['department_id'] = $equipment?->department_id ?? (int) $data['department_id'];
+        $data['description'] = trim($data['description']);
+        $data['food_safety_impact'] = $request->boolean('food_safety_impact');
+        unset($data['status'], $data['loaded_at']);
+
+        $from = $maintenanceRequest->status;
+        $maintenanceRequest->fill($data);
+        $changed = array_keys($maintenanceRequest->getDirty());
+        if ($maintenanceRequest->isDirty('equipment_id')) {
+            $maintenanceRequest->forceFill(['released_at' => null, 'released_by_id' => null, 'release_checklist' => null, 'release_notes' => null, 'preventive_maintenance_plan_id' => null]);
+        }
+        if ($to !== $from) {
+            $changed[] = 'status';
+            $maintenanceRequest->status = $to;
+            $maintenanceRequest->forceFill(match ($to) {
+                RequestStatus::Completed => ['completed_at' => $maintenanceRequest->completed_at ?? now()],
+                RequestStatus::Closed => ['closed_at' => $maintenanceRequest->closed_at ?? now()],
+                RequestStatus::Cancelled => ['cancelled_at' => now(), 'cancelled_by_id' => $admin->id],
+                default => [],
+            });
+            if ($from === RequestStatus::Cancelled) {
+                $maintenanceRequest->forceFill(['cancelled_at' => null, 'cancelled_by_id' => null, 'cancel_reason' => null]);
+            }
+            if (! in_array($to, RequestStatus::closed(), true)) {
+                $maintenanceRequest->archived_at = null;
+            }
+        }
+
+        if ($changed === []) {
+            return $this->back($maintenanceRequest);
+        }
+
+        $summary = __('RequestEdited').': '.collect($changed)->map(fn (string $field) => __('EditField_'.$field))->implode(', ');
+        DB::transaction(function () use ($maintenanceRequest, $from, $to, $admin, $summary) {
+            $maintenanceRequest->save();
+            $maintenanceRequest->timeline()->create([
+                'status_from' => $from,
+                'status_to' => $to,
+                'changed_by_id' => $admin->id,
+                'changed_at' => now(),
+                'note' => $summary,
+            ]);
+        });
+        ActivityLog::record('request_edited', $maintenanceRequest, $maintenanceRequest->request_number.' — '.$summary, $admin);
+        RequestChanged::dispatch($maintenanceRequest->load(['equipment', 'department', 'assignedTechnician', 'priority']), false, $from === $to ? null : $from);
+
+        return $this->back($maintenanceRequest)->with('ok', __('Saved'));
     }
 
     public function review(Request $request, MaintenanceRequest $maintenanceRequest): RedirectResponse

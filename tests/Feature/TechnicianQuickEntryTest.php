@@ -167,8 +167,7 @@ class TechnicianQuickEntryTest extends TestCase
 
         $this->actingAs($this->user('admin'))->get('/requests/create')->assertOk()
             ->assertSee($equipment->name.' · '.$equipment->department->localized_name)
-            ->assertSee('id="department_id" name="department_id" class="form-select" required data-search=', false)
-            ->assertSee('js/select-search.js', false);
+            ->assertSee('js/combo-select.js', false);
         $this->post('/requests', [
             'department_id' => $otherDepartment->id,
             'equipment_id' => $equipment->id,

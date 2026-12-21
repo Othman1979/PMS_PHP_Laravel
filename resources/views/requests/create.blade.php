@@ -6,7 +6,7 @@
                 @csrf
                 <div class="mb-3">
                     <label class="form-label" for="department_id">{{ __('Department') }}</label>
-                    <select id="department_id" name="department_id" class="form-select" required data-search="{{ __('Search') }}…">
+                    <select id="department_id" name="department_id" class="form-select" required>
                         @foreach ($departments as $d)
                             <option value="{{ $d->id }}" @selected((int) old('department_id', $defaultDepartment) === $d->id)>{{ $d->localized_name }}</option>
                         @endforeach
@@ -14,7 +14,7 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="equipment_id">{{ __('Equipment') }} {{ __('Optional') }}</label>
-                    <select id="equipment_id" name="equipment_id" class="form-select" data-search="{{ __('Search') }}…">
+                    <select id="equipment_id" name="equipment_id" class="form-select">
                         <option value="">{{ __('OtherNoEquipment') }}</option>
                         @foreach ($equipment as $e)
                             <option value="{{ $e->id }}" data-department="{{ $e->department_id }}" data-food="{{ $e->isFoodSafetyRelevant() ? 1 : 0 }}" @selected((int) old('equipment_id', $selectedEquipment) === $e->id)>{{ $e->code }} - {{ $e->name }}{{ $e->department ? ' · '.$e->department->localized_name : '' }}</option>
@@ -62,25 +62,6 @@
     </div>
 
     <x-slot:scripts>
-        <script>
-            (() => {
-                const department = document.getElementById('department_id');
-                const equipment = document.getElementById('equipment_id');
-                if (!department || !equipment) return;
-                const listed = new Set([...department.options].map(o => o.value));
-                const ownDepartment = option => option.dataset.department && listed.has(option.dataset.department) ? option.dataset.department : null;
-                const preselected = equipment.selectedOptions[0];
-                if (preselected && ownDepartment(preselected)) department.value = ownDepartment(preselected);
-                equipment.allowOption = option => !ownDepartment(option) || ownDepartment(option) === department.value;
-                department.addEventListener('change', () => equipment.selectSearch?.refresh());
-                equipment.addEventListener('change', () => {
-                    const chosen = equipment.selectedOptions[0];
-                    if (!chosen || !ownDepartment(chosen) || ownDepartment(chosen) === department.value) return;
-                    department.selectSearch?.clear();
-                    department.value = ownDepartment(chosen);
-                });
-            })();
-        </script>
-        <script src="{{ asset('js/select-search.js') }}?v={{ filemtime(public_path('js/select-search.js')) }}"></script>
+        @include('requests.partials.equipment-filter-script')
     </x-slot:scripts>
 </x-layouts.app>
