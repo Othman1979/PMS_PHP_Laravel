@@ -45,7 +45,12 @@
                 <a class="badge bg-secondary fs-6 text-decoration-none" href="{{ route('requests.show', $mr->followUpOf) }}">{{ __('FollowUpOf') }} {{ $mr->followUpOf->request_number }}</a>
             @endif
         </h2>
-        <a href="{{ $user->isTechnician() ? route('requests.mine') : route('requests.index') }}" class="btn btn-outline-secondary">{{ __('Back') }}</a>
+        <div class="d-flex gap-2">
+            @if ($user->isAdmin())
+                <a href="{{ route('requests.edit', $mr) }}" class="btn btn-outline-primary">{{ __('EditRequest') }}</a>
+            @endif
+            <a href="{{ $user->isTechnician() ? route('requests.mine') : route('requests.index') }}" class="btn btn-outline-secondary">{{ __('Back') }}</a>
+        </div>
     </div>
 
     @if ($mr->equipment?->isCalibrationExpired())
@@ -331,7 +336,7 @@
                             @csrf
                             @if ($postponeReasons->isNotEmpty())
                                 <label class="form-label" for="postpone_reason_id">{{ __('PostponeReason') }}</label>
-                                <select id="postpone_reason_id" name="postpone_reason_id" class="form-select mb-2" required>
+                                <select id="postpone_reason_id" name="postpone_reason_id" class="form-select mb-2">
                                     <option value="">—</option>
                                     @foreach ($postponeReasons as $reason)
                                         <option value="{{ $reason->id }}" @selected((int) old('postpone_reason_id') === $reason->id)>{{ $reason->localized_name }}</option>
@@ -486,7 +491,7 @@
                             @if ($faultTypes->isNotEmpty())
                                 <div class="mb-2">
                                     <label class="form-label" for="fault_type_id">{{ __('FaultType') }}</label>
-                                    <select id="fault_type_id" name="fault_type_id" class="form-select" required>
+                                    <select id="fault_type_id" name="fault_type_id" class="form-select">
                                         <option value="">—</option>
                                         @foreach ($faultTypes as $t)
                                             <option value="{{ $t->id }}" @selected((int) old('fault_type_id', $mr->fault_type_id) === $t->id)>{{ $t->localized_name }}</option>
@@ -497,7 +502,7 @@
                             @if ($faultCauses->isNotEmpty())
                                 <div class="mb-2">
                                     <label class="form-label" for="fault_cause_id">{{ __('FaultCause') }}</label>
-                                    <select id="fault_cause_id" name="fault_cause_id" class="form-select" required>
+                                    <select id="fault_cause_id" name="fault_cause_id" class="form-select">
                                         <option value="">—</option>
                                         @foreach ($faultCauses as $c)
                                             <option value="{{ $c->id }}" @selected((int) old('fault_cause_id') === $c->id)>{{ $c->localized_name }}</option>
@@ -519,7 +524,7 @@
                                 @endif
                                 @if ($repairActions->isNotEmpty())
                                     <label class="form-label" for="repair_action_id">{{ __('RepairAction') }}</label>
-                                    <select id="repair_action_id" name="repair_action_id" class="form-select mb-2" required>
+                                    <select id="repair_action_id" name="repair_action_id" class="form-select mb-2">
                                         <option value="">—</option>
                                         @foreach ($repairActions as $action)
                                             <option value="{{ $action->id }}" @selected((int) old('repair_action_id') === $action->id)>{{ $action->localized_name }}</option>
@@ -528,7 +533,7 @@
                                     <textarea id="resolution_notes" name="resolution_notes" class="form-control" rows="2" maxlength="2000" placeholder="{{ __('NoteOptional') }}">{{ old('resolution_notes') }}</textarea>
                                 @else
                                     <label class="form-label" for="resolution_notes">{{ __('ResolutionNotes') }}</label>
-                                    <textarea id="resolution_notes" name="resolution_notes" class="form-control" rows="3" required placeholder="{{ __('CompleteHint') }}">{{ old('resolution_notes') }}</textarea>
+                                    <textarea id="resolution_notes" name="resolution_notes" class="form-control" rows="3" placeholder="{{ __('CompleteHint') }}">{{ old('resolution_notes') }}</textarea>
                                 @endif
                             </div>
                             <details class="mb-3" @if (old('technician_notes') || old('is_temporary_repair') || $errors->has('parts') || $errors->has('permanent_repair_due')) open @endif>

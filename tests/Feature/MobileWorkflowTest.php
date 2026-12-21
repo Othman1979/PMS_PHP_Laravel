@@ -189,12 +189,10 @@ class MobileWorkflowTest extends TestCase
         $this->postJson("/api/requests/{$mr->id}/actions/close")->assertNotFound();
     }
 
-    public function test_completion_requires_catalog_faults_and_valid_temporary_repair_date(): void
+    public function test_completion_requires_a_valid_temporary_repair_date(): void
     {
         $mr = $this->assignedRequest();
         $this->postJson("/api/requests/{$mr->id}/actions/accept-start")->assertOk();
-        $this->postJson("/api/requests/{$mr->id}/complete", ['resolution_notes' => 'Fixed'])
-            ->assertUnprocessable()->assertJsonValidationErrors(['fault_type_id', 'fault_cause_id']);
         $data = $this->completion() + ['is_temporary_repair' => true];
         $this->postJson("/api/requests/{$mr->id}/complete", $data)->assertUnprocessable()->assertJsonValidationErrors('permanent_repair_due');
         $data['permanent_repair_due'] = today()->addWeek()->toDateString();

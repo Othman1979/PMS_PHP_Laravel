@@ -107,6 +107,7 @@
             @if ($user->can(P::UsersManage->value) || $user->can(P::SettingsManage->value))
                 <div class="navpane-header">{{ __('Administration') }}</div>
                 @if ($user->can(P::SettingsManage->value))
+                    <x-nav-item route="branches.index" :label="__('Branches')" icon="building" active="branches.*" />
                     <x-nav-item route="departments.index" :label="__('Departments')" icon="building" active="departments.*" />
                 @endif
                 @if ($user->can(P::UsersManage->value))
@@ -157,5 +158,6 @@
     @endunless
     <x-live-scripts />
     {{ $scripts ?? '' }}
+    <script src="{{ asset('js/combo-select.js') }}?v={{ filemtime(public_path('js/combo-select.js')) }}" data-empty="{{ __('NoResults') }}"></script>
 </body>
 </html>

@@ -62,30 +62,6 @@
     </div>
 
     <x-slot:scripts>
-        <script>
-            (() => {
-                const department = document.getElementById('department_id');
-                const equipment = document.getElementById('equipment_id');
-                if (!department || !equipment) return;
-                const filter = () => {
-                    for (const option of equipment.options) {
-                        if (!option.dataset.department) continue;
-                        const hidden = option.dataset.department !== department.value;
-                        option.hidden = hidden;
-                        option.disabled = hidden;
-                    }
-                    const chosen = equipment.selectedOptions[0];
-                    if (chosen && chosen.disabled) equipment.value = '';
-                };
-                department.addEventListener('change', filter);
-                equipment.addEventListener('change', () => {
-                    const chosen = equipment.selectedOptions[0];
-                    if (chosen && chosen.dataset.department) department.value = chosen.dataset.department;
-                });
-                const preselected = equipment.selectedOptions[0];
-                if (preselected && preselected.dataset.department) department.value = preselected.dataset.department;
-                filter();
-            })();
-        </script>
+        @include('requests.partials.equipment-filter-script')
     </x-slot:scripts>
 </x-layouts.app>
