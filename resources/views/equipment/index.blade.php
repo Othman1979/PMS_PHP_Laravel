@@ -81,7 +81,7 @@
                         @if ($canManage)
                             <td class="label-check"><input type="checkbox" class="form-check-input" name="ids[]" value="{{ $e->id }}" form="labelsForm" aria-label="{{ $e->code }}"></td>
                         @endif
-                        <td><code>{{ $e->code }}</code></td>
+                        <td class="text-nowrap"><code>{{ $e->code }}</code>@if ($e->label_printed_at) <span class="badge text-bg-light border" title="{{ __('LabelPrintedOn', ['date' => $e->label_printed_at->format('Y-m-d')]) }}">QR ✓</span>@endif</td>
                         <td><a href="{{ route('equipment.show', $e) }}">{{ $e->name }}</a></td>
                         <td>{{ $e->category->label() }}</td>
                         <td>{{ $e->department?->localized_name }}</td>

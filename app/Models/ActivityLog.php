@@ -23,6 +23,7 @@ class ActivityLog extends Model
         'user_created', 'user_updated',
         'purchase_decided', 'stock_adjusted',
         'settings_updated', 'branding_updated', 'backup_downloaded', 'data_reset', 'request_deleted',
+        'labels_printed',
     ];
 
     protected function casts(): array
