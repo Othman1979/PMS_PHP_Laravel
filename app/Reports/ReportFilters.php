@@ -4,6 +4,7 @@ namespace App\Reports;
 
 use App\Enums\RequestStatus;
 use App\Enums\StockMovementType;
+use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\FaultCause;
@@ -27,6 +28,7 @@ final class ReportFilters
         public readonly ?CarbonImmutable $from,
         public readonly ?CarbonImmutable $to,
         public readonly ?int $departmentId,
+        public readonly ?int $branchId,
         public readonly ?int $equipmentId,
         public readonly ?int $technicianId,
         public readonly ?int $faultTypeId,
@@ -51,6 +53,7 @@ final class ReportFilters
             from: in_array('from', $keys, true) ? ($from ?? $defaultFrom) : null,
             to: in_array('to', $keys, true) ? ($to ?? CarbonImmutable::today()) : null,
             departmentId: $int('department_id'),
+            branchId: in_array('department_id', $keys, true) && Branch::isMulti() ? ($request->integer('branch_id') ?: null) : null,
             equipmentId: $int('equipment_id'),
             technicianId: $int('technician_id'),
             faultTypeId: $int('fault_type_id'),
@@ -62,8 +65,13 @@ final class ReportFilters
         );
     }
 
+    /** Reports filtered by department are also filtered by branch once there is more than one branch. */
     public function has(string $key): bool
     {
+        if ($key === 'branch_id') {
+            return $this->has('department_id') && Branch::isMulti();
+        }
+
         return in_array($key, $this->keys, true);
     }
 
@@ -73,6 +81,7 @@ final class ReportFilters
         return array_filter([
             'from' => $this->from?->format('Y-m-d'),
             'to' => $this->to?->format('Y-m-d'),
+            'branch_id' => $this->branchId,
             'department_id' => $this->departmentId,
             'equipment_id' => $this->equipmentId,
             'technician_id' => $this->technicianId,
@@ -92,6 +101,7 @@ final class ReportFilters
         return MaintenanceRequest::query()
             ->when($this->from, fn (Builder $q) => $q->where('created_at', '>=', $this->from->startOfDay()))
             ->when($this->to, fn (Builder $q) => $q->where('created_at', '<=', $this->to->endOfDay()))
+            ->inBranch($this->branchId)
             ->when($this->departmentId, fn (Builder $q) => $q->where('department_id', $this->departmentId))
             ->when($this->equipmentId, fn (Builder $q) => $q->where('equipment_id', $this->equipmentId))
             ->when($this->technicianId, fn (Builder $q) => $q->where(fn (Builder $team) => $team
@@ -116,6 +126,9 @@ final class ReportFilters
         }
         if ($this->to) {
             $lines[__('To')] = $this->to->format('Y-m-d');
+        }
+        if ($this->branchId) {
+            $lines[__('Branch')] = Branch::find($this->branchId)?->localized_name ?? '-';
         }
         if ($this->departmentId) {
             $lines[__('Department')] = Department::find($this->departmentId)?->localized_name ?? '-';
