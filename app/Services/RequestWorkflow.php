@@ -103,17 +103,20 @@ class RequestWorkflow
     }
 
     /**
-     * Picks the free-est active technician, preferring those whose specialty matches the equipment category,
-     * and assigns the new request to them on behalf of the system.
+     * Assigns the new request on behalf of the system to the technician chosen in the settings, falling back to
+     * the free-est active technician (preferring a matching specialty) when none is chosen or they are inactive.
      */
     public function autoAssign(MaintenanceRequest $request): ?User
     {
-        $technician = $this->suggestTechnician($request);
+        $chosenId = (int) Setting::get(Setting::AUTO_ASSIGN_TECHNICIAN);
+        $technician = $chosenId > 0 ? User::query()->assignable()->find($chosenId) : null;
+        $note = $technician !== null ? __('AutoAssignedChosenNote') : __('AutoAssignedNote');
+        $technician ??= $this->suggestTechnician($request);
         if ($technician === null) {
             return null;
         }
 
-        $this->assign($request, $technician, null, __('AutoAssignedNote'));
+        $this->assign($request, $technician, null, $note);
 
         return $technician;
     }

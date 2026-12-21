@@ -623,7 +623,11 @@
     "ElapsedSince": "منذ {0}",
     "OverdueRequests": "طلبات متأخرة",
     "AutoAssign": "إسناد تلقائي للطلبات الجديدة",
-    "AutoAssign_Hint": "يُسند الطلب الجديد فوراً للفني المتخصص الأقل انشغالاً.",
+    "AutoAssign_Hint": "يُسند كل طلب جديد فوراً، مثلاً عندما يكون المسؤول عن الإسناد في إجازة.",
+    "AutoAssignedChosenNote": "إسناد تلقائي للفني المحدد في الإعدادات",
+    "AutoAssignTechnician_Hint": "إذا أُوقف الفني المحدد يُسند الطلب للأقل انشغالاً.",
+    "AutoAssignLeastBusy": "الفني الأقل انشغالاً (حسب التخصص)",
+    "AutoAssignTechnician": "يُسند إلى",
     "EscalateOverdue": "تنبيه عند تأخر الطلب",
     "EscalateOverdue_Hint": "يرسل إشعاراً للمنسقين والفني عند تجاوز وقت الاستجابة.",
     "GeneralSettings": "الإعدادات العامة",
@@ -939,5 +943,13 @@
     "EditBranch": "تعديل الفرع",
     "BranchNameEn": "اسم الفرع (إنجليزي)",
     "BranchNameAr": "اسم الفرع (عربي)",
-    "AllBranches": "كل الفروع"
+    "AllBranches": "كل الفروع",
+    "Activity_labels_printed": "طباعة ملصقات QR",
+    "LabelPrintedOn": "طُبع :date",
+    "LabelsSelectUnprinted": "غير المطبوع",
+    "LabelsNoneSelected": "حدد ملصقاً واحداً على الأقل.",
+    "LabelsConfirmPrinted": "هل طُبعت :count ملصقات بنجاح؟\nستُعلَّم كمطبوعة، ولن تُحدَّد تلقائياً في المرة القادمة.",
+    "LabelsSelected": "محدد",
+    "AllDepartments": "كل الأقسام",
+    "LabelsPickHint": "اضغط على الملصق لتحديده أو إلغاء تحديده. غير المطبوع محدد تلقائياً."
 }
