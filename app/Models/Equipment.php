@@ -123,6 +123,12 @@ class Equipment extends Model
     }
 
     #[Scope]
+    protected function inBranch(Builder $query, ?int $branchId): void
+    {
+        $query->when($branchId, fn (Builder $q) => $q->whereIn('department_id', Department::query()->withoutEagerLoads()->select('id')->where('branch_id', $branchId)));
+    }
+
+    #[Scope]
     protected function measuringDevices(Builder $query): void
     {
         $query->where('is_measuring_device', true);

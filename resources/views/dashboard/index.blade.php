@@ -10,7 +10,19 @@
             <span class="live-dot"></span> <span id="liveText">{{ __('Offline') }}</span>
         </span>
     </h2>
-    <a class="btn btn-primary" href="{{ route('requests.create') }}">+ {{ __('NewRequest') }}</a>
+    <div class="d-flex gap-2 align-items-center">
+        @if ($branches->isNotEmpty())
+            <form method="get" action="{{ route('home') }}">
+                <select name="branch_id" class="form-select" aria-label="{{ __('Branch') }}" onchange="this.form.submit()">
+                    <option value="">{{ __('AllBranches') }}</option>
+                    @foreach ($branches as $b)
+                        <option value="{{ $b->id }}" @selected($branchId === $b->id)>{{ $b->localized_name }}</option>
+                    @endforeach
+                </select>
+            </form>
+        @endif
+        <a class="btn btn-primary text-nowrap" href="{{ route('requests.create') }}">+ {{ __('NewRequest') }}</a>
+    </div>
 </div>
 
 @if ($show('counters'))
@@ -239,20 +251,20 @@
         @endif
 
         @if ($foodSafety !== null && $show('food_safety'))
-            @php $fsTotal = array_sum($foodSafety); @endphp
+            @php $fsTotal = array_sum($foodSafety); $fsBranch = array_filter(['branch_id' => $branchId]); @endphp
             <div class="card mb-4 {{ $fsTotal > 0 ? 'border-danger' : '' }}">
                 <div class="card-header d-flex justify-content-between align-items-center {{ $fsTotal > 0 ? 'bg-danger text-white' : '' }}">
                     <strong>{{ __('FoodSafetySection') }}</strong>
-                    <a class="small {{ $fsTotal > 0 ? 'text-white' : '' }}" href="{{ route('reports.show', 'food-safety') }}">{{ __('Reports') }}</a>
+                    <a class="small {{ $fsTotal > 0 ? 'text-white' : '' }}" href="{{ route('reports.show', ['food-safety', ...$fsBranch]) }}">{{ __('Reports') }}</a>
                 </div>
                 <ul class="list-group list-group-flush">
                     @foreach ([
-                        ['openFaults', 'OpenFoodSafetyFaults', route('requests.index', ['food_safety' => 1]), 'bg-danger'],
-                        ['awaitingRelease', 'AwaitingRelease', route('requests.index', ['status' => 'Completed']), 'bg-warning text-dark'],
-                        ['calibrationExpired', 'Calibration_Expired', route('reports.show', 'calibration'), 'bg-danger'],
-                        ['calibrationDueSoon', 'Calibration_DueSoon', route('reports.show', 'calibration'), 'bg-warning text-dark'],
-                        ['awaitingCommissioning', 'AwaitingCommissioning', route('reports.show', 'food-safety'), 'bg-warning text-dark'],
-                        ['permanentRepairOverdue', 'PermanentRepairOverdue', route('requests.index', ['overdue' => 1]), 'bg-danger'],
+                        ['openFaults', 'OpenFoodSafetyFaults', route('requests.index', ['food_safety' => 1, ...$fsBranch]), 'bg-danger'],
+                        ['awaitingRelease', 'AwaitingRelease', route('requests.index', ['status' => 'Completed', ...$fsBranch]), 'bg-warning text-dark'],
+                        ['calibrationExpired', 'Calibration_Expired', route('reports.show', ['calibration', ...$fsBranch]), 'bg-danger'],
+                        ['calibrationDueSoon', 'Calibration_DueSoon', route('reports.show', ['calibration', ...$fsBranch]), 'bg-warning text-dark'],
+                        ['awaitingCommissioning', 'AwaitingCommissioning', route('reports.show', ['food-safety', ...$fsBranch]), 'bg-warning text-dark'],
+                        ['permanentRepairOverdue', 'PermanentRepairOverdue', route('requests.index', ['overdue' => 1, ...$fsBranch]), 'bg-danger'],
                     ] as [$key, $label, $url, $class])
                         <li class="list-group-item d-flex justify-content-between align-items-center py-2">
                             <a class="text-reset text-decoration-none" href="{{ $url }}">{{ __($label) }}</a>
@@ -364,7 +376,8 @@
 <script>
 (function () {
     const T = @js(['newRequest' => __('NewRequest'), 'updated' => __('RequestUpdated'), 'view' => __('ViewDetails'), 'live' => __('Live'), 'offline' => __('Offline')]);
-    const STATS_URL = @js(route('dashboard.stats'));
+    const BRANCH_DEPARTMENTS = @js($branchDepartmentIds);
+    const STATS_URL = @js(route('dashboard.stats', array_filter(['branch_id' => $branchId])));
     const RECENT_MAX = 8;
     const POLL_SLOW = 60000, POLL_FAST = 15000;
     const CHANNEL = @js(auth()->user()->canWatchAllRequests() ? 'staff' : 'department.'.auth()->user()->department_id);
@@ -469,7 +482,7 @@
     const seen = new Set();
     async function poll() {
         try {
-            const res = await fetch(STATS_URL + '?since=' + encodeURIComponent(since), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+            const res = await fetch(STATS_URL + (STATS_URL.includes('?') ? '&' : '?') + 'since=' + encodeURIComponent(since), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
             if (!res.ok) throw new Error(res.status);
             const s = await res.json();
             setLive(true);
@@ -509,6 +522,7 @@
     if (live && live.enabled) {
         let refresh = null;
         live.on(CHANNEL, 'request.changed', d => {
+            if (BRANCH_DEPARTMENTS && !BRANCH_DEPARTMENTS.includes(d.departmentId)) return;
             seen.add(d.id + ':' + d.updatedAt);
             showToast(d.isNew ? T.newRequest : T.updated + ' — ' + L(d.statusLabel), d);
             upsertRow(d);
