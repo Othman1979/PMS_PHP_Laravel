@@ -9,7 +9,7 @@
 </div>
 
 <div class="row g-3 mb-4">
-    <div class="col-6 col-md-4 col-lg-2">
+    <div class="col-6 col-md-4 col-lg">
         <a class="text-decoration-none text-reset" href="{{ route('requests.index') }}">
             <div class="stat-card">
                 <span class="stat-icon icon-blue"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h6"/></svg></span>
@@ -17,7 +17,15 @@
             </div>
         </a>
     </div>
-    <div class="col-6 col-md-4 col-lg-2">
+    <div class="col-6 col-md-4 col-lg">
+        <a class="text-decoration-none text-reset" href="{{ route('requests.index') }}">
+            <div class="stat-card">
+                <span class="stat-icon icon-blue"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
+                <span><span class="stat-value d-block" id="stat-today">{{ $stats['requestsToday'] }}</span><span class="stat-label">{{ __('RequestsToday') }}</span></span>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-4 col-lg">
         <a class="text-decoration-none text-reset" href="{{ route('requests.index', ['status' => 'InProgress']) }}">
             <div class="stat-card">
                 <span class="stat-icon icon-amber"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span>
@@ -25,7 +33,7 @@
             </div>
         </a>
     </div>
-    <div class="col-6 col-md-4 col-lg-2">
+    <div class="col-6 col-md-4 col-lg">
         <a class="text-decoration-none text-reset" href="{{ route('requests.index', ['status' => 'WaitingParts']) }}">
             <div class="stat-card">
                 <span class="stat-icon icon-red"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg></span>
@@ -33,15 +41,15 @@
             </div>
         </a>
     </div>
-    <div class="col-6 col-md-4 col-lg-2">
+    <div class="col-6 col-md-4 col-lg">
         <a class="text-decoration-none text-reset" href="{{ route('requests.index', ['status' => 'Closed']) }}">
             <div class="stat-card">
                 <span class="stat-icon icon-green"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg></span>
-                <span><span class="stat-value d-block" id="stat-done">{{ $stats['completedThisMonth'] }}</span><span class="stat-label">{{ __('CompletedThisMonth') }}</span></span>
+                <span><span class="stat-value d-block" id="stat-done">{{ $stats['completedToday'] }}</span><span class="stat-label">{{ __('CompletedToday') }}</span></span>
             </div>
         </a>
     </div>
-    <div class="col-6 col-md-4 col-lg-2">
+    <div class="col-6 col-md-4 col-lg">
         <a class="text-decoration-none text-reset" href="{{ route('equipment.index') }}">
             <div class="stat-card">
                 <span class="stat-icon icon-cyan"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 15h3M1 9h3M1 15h3"/></svg></span>
@@ -49,7 +57,7 @@
             </div>
         </a>
     </div>
-    <div class="col-6 col-md-4 col-lg-2">
+    <div class="col-6 col-md-4 col-lg">
         <a class="text-decoration-none text-reset" href="{{ route('equipment.index') }}">
             <div class="stat-card">
                 <span class="stat-icon icon-slate"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10.29 3.86-8.2 14.14A2 2 0 0 0 3.82 21h16.36a2 2 0 0 0 1.73-3l-8.2-14.14a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg></span>
@@ -379,8 +387,8 @@
             const s = await res.json();
             setLive(true);
             since = s.now;
-            const map = { 'stat-open': s.open, 'stat-progress': s.inProgress, 'stat-parts': s.waitingParts,
-                          'stat-done': s.completedThisMonth, 'stat-equip': s.totalEquipment, 'stat-down': s.downEquipment };
+            const map = { 'stat-open': s.open, 'stat-today': s.requestsToday, 'stat-progress': s.inProgress, 'stat-parts': s.waitingParts,
+                          'stat-done': s.completedToday, 'stat-equip': s.totalEquipment, 'stat-down': s.downEquipment };
             for (const [id, v] of Object.entries(map)) {
                 const el = document.getElementById(id);
                 if (el && el.textContent != String(v)) { el.textContent = v; flash(el); }
