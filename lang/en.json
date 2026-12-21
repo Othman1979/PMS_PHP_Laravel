@@ -90,6 +90,8 @@
     "CompletedAt": "Completed At",
     "CompletedAwaitingConfirmation": "Completed — awaiting department confirmation",
     "CompletedThisMonth": "Completed This Month",
+    "CompletedToday": "Completed Today",
+    "RequestsToday": "Requests Today",
     "Compliant": "Compliant",
     "Confirm": "Confirm",
     "ConfirmPassword": "Confirm password",

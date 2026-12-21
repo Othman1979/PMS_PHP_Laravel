@@ -90,6 +90,8 @@
     "CompletedAt": "تاريخ الإنجاز",
     "CompletedAwaitingConfirmation": "منجز — بانتظار تأكيد القسم",
     "CompletedThisMonth": "أُنجزت هذا الشهر",
+    "CompletedToday": "أُنجزت اليوم",
+    "RequestsToday": "طلبات اليوم",
     "Compliant": "مطابق",
     "Confirm": "تأكيد",
     "ConfirmPassword": "تأكيد كلمة المرور",
