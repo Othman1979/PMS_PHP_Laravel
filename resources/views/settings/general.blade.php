@@ -29,6 +29,20 @@
                             <div class="form-text">{{ __('ArchiveDays_Hint') }}</div>
                             @error('archive_days')<div class="text-danger small">{{ $message }}</div>@enderror
                         </div>
+                        <fieldset class="mb-3">
+                            <legend class="fs-6 fw-semibold">{{ __('DashboardWidgets') }}</legend>
+                            <div class="form-text mb-2">{{ __('DashboardWidgetsHint') }}</div>
+                            <div class="row">
+                                @foreach (\App\Models\Setting::WIDGETS as $widget)
+                                    <div class="col-sm-6">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="dashboard_widgets[]" value="{{ $widget }}" id="widget_{{ $widget }}" @checked(in_array($widget, old('dashboard_widgets', $widgets), true))>
+                                            <label class="form-check-label" for="widget_{{ $widget }}">{{ __('Widget_'.$widget) }}</label>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </fieldset>
                         <button class="btn btn-primary">{{ __('Save') }}</button>
                     </form>
                 </div>

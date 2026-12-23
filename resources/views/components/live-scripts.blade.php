@@ -12,6 +12,8 @@
         'authEndpoint' => url('/broadcasting/auth'),
         'userId' => $user->id,
         'listUrl' => route('notifications.index'),
+        'changesUrl' => route('live.changes'),
+        'now' => now()->toIso8601String(),
         'readAllUrl' => route('notifications.read-all'),
         'openUrl' => route('notifications.open', '__ID__'),
         't' => [

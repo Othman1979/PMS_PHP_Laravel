@@ -160,6 +160,7 @@ class AdminToolsTest extends TestCase
     public function test_dashboard_renders_charts_and_offline_page_is_served(): void
     {
         $this->newRequest();
+        Setting::set(Setting::DASHBOARD_WIDGETS, implode(',', Setting::WIDGETS));
         $this->actingAs($this->user('admin'))->get('/')->assertOk()
             ->assertSee('chartTrend')->assertSee('lib/chartjs/chart.umd.js')->assertSee(__('AgingOpenRequests'));
         $this->assertFileExists(public_path('offline.html'));

@@ -56,6 +56,7 @@ class StockReport extends Report
             ->when($filters->to, fn (Builder $q) => $q->where('date', '<=', $filters->to->endOfDay()))
             ->when($filters->sparePartId, fn (Builder $q) => $q->where('spare_part_id', $filters->sparePartId))
             ->when($filters->movementType, fn (Builder $q) => $q->where('type', $filters->movementType))
+            ->when($filters->branchId, fn (Builder $q) => $q->whereHas('maintenanceRequest', fn (Builder $r) => $r->inBranch($filters->branchId)))
             ->when($filters->departmentId, fn (Builder $q) => $q->whereHas('maintenanceRequest', fn (Builder $r) => $r->where('department_id', $filters->departmentId)))
             ->when($filters->equipmentId, fn (Builder $q) => $q->whereHas('maintenanceRequest', fn (Builder $r) => $r->where('equipment_id', $filters->equipmentId)))
             ->orderByDesc('date')
