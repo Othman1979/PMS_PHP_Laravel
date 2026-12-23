@@ -48,6 +48,12 @@ class Equipment extends Model
         ];
     }
 
+    /** Name plus owning department, so same-named equipment in different departments can be told apart. */
+    public function labelWithDepartment(): string
+    {
+        return $this->department ? $this->name.' · '.$this->department->localized_name : $this->name;
+    }
+
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
@@ -114,6 +120,12 @@ class Equipment extends Model
     public function isCalibrationExpired(): bool
     {
         return $this->calibrationStatus() === CalibrationStatus::Expired;
+    }
+
+    #[Scope]
+    protected function inBranch(Builder $query, ?int $branchId): void
+    {
+        $query->when($branchId, fn (Builder $q) => $q->whereIn('department_id', Department::query()->withoutEagerLoads()->select('id')->where('branch_id', $branchId)));
     }
 
     #[Scope]

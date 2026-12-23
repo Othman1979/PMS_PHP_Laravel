@@ -17,7 +17,7 @@
                     <select id="equipment_id" name="equipment_id" class="form-select">
                         <option value="">{{ __('OtherNoEquipment') }}</option>
                         @foreach ($equipment as $e)
-                            <option value="{{ $e->id }}" data-department="{{ $e->department_id }}" data-food="{{ $e->isFoodSafetyRelevant() ? 1 : 0 }}" @selected((int) old('equipment_id', $selectedEquipment) === $e->id)>{{ $e->code }} - {{ $e->name }}</option>
+                            <option value="{{ $e->id }}" data-department="{{ $e->department_id }}" data-food="{{ $e->isFoodSafetyRelevant() ? 1 : 0 }}" @selected((int) old('equipment_id', $selectedEquipment) === $e->id)>{{ $e->code }} - {{ $e->name }}{{ $e->department ? ' · '.$e->department->localized_name : '' }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -60,4 +60,8 @@
             </form>
         </div>
     </div>
+
+    <x-slot:scripts>
+        @include('requests.partials.equipment-filter-script')
+    </x-slot:scripts>
 </x-layouts.app>

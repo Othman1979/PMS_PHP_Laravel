@@ -10,6 +10,7 @@ use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
 use App\Models\Priority;
+use App\Models\RepairAction;
 use App\Models\Setting;
 use App\Models\SparePart;
 use App\Models\User;
@@ -142,6 +143,7 @@ class AdminToolsTest extends TestCase
             'fault_type_id' => FaultType::firstOrFail()->id,
             'fault_cause_id' => FaultCause::firstOrFail()->id,
             'resolution_notes' => 'done',
+            'repair_action_id' => RepairAction::query()->value('id'),
             'cost_labor' => 0,
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->actingAs($coord)->post('/requests/bulk', ['action' => 'close', 'ids' => [$a->id]])->assertRedirect();
@@ -158,6 +160,7 @@ class AdminToolsTest extends TestCase
     public function test_dashboard_renders_charts_and_offline_page_is_served(): void
     {
         $this->newRequest();
+        Setting::set(Setting::DASHBOARD_WIDGETS, implode(',', Setting::WIDGETS));
         $this->actingAs($this->user('admin'))->get('/')->assertOk()
             ->assertSee('chartTrend')->assertSee('lib/chartjs/chart.umd.js')->assertSee(__('AgingOpenRequests'));
         $this->assertFileExists(public_path('offline.html'));

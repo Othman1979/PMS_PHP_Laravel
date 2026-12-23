@@ -7,6 +7,14 @@
                 @csrf
                 @if ($isEdit) @method('put') @endif
                 <div class="mb-3">
+                    <label class="form-label" for="branch_id">{{ __('Branch') }}</label>
+                    <select id="branch_id" name="branch_id" class="form-select" required>
+                        @foreach ($branches as $b)
+                            <option value="{{ $b->id }}" @selected((int) old('branch_id', $department->branch_id) === $b->id)>{{ $b->localized_name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="mb-3">
                     <label class="form-label" for="name_en">{{ __('DepartmentNameEn') }}</label>
                     <input id="name_en" name="name_en" value="{{ old('name_en', $department->name_en) }}" class="form-control" dir="ltr" required maxlength="100">
                 </div>
