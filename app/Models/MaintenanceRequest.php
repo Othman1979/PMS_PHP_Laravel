@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\DepartmentConfirmation;
 use App\Enums\RequestStatus;
+use App\Models\Concerns\Numbered;
 use App\Models\Concerns\RemembersRelated;
 use App\Models\Concerns\RequestAccess;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -25,7 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class MaintenanceRequest extends Model
 {
-    use RemembersRelated, RequestAccess;
+    use Numbered, RemembersRelated, RequestAccess;
 
     public const ASSIGNABLE = [RequestStatus::New, RequestStatus::UnderReview, RequestStatus::Reopened];
 
@@ -34,6 +35,11 @@ class MaintenanceRequest extends Model
     public const COMPLETABLE = [RequestStatus::InProgress, RequestStatus::WaitingParts];
 
     public const RELEASE_CHECKLIST = ['tools_removed', 'cleaned', 'sanitized', 'function_checked'];
+
+    protected static function numbering(): array
+    {
+        return ['column' => 'request_number', 'series' => 'MR-'.now()->year.'-', 'digits' => 5];
+    }
 
     protected function casts(): array
     {

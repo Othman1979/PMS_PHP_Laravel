@@ -83,9 +83,9 @@ class EquipmentImporter
     {
         return DB::transaction(function () use ($rows, $updateExisting) {
             $done = ['created' => 0, 'updated' => 0];
-            $next = Equipment::nextCodeNumber(array_map(fn (array $row) => (string) ($row['data']['code'] ?? ''), $rows));
 
-            foreach ($rows as $row) {
+            /* Written codes first, so that a row without one never takes a code written further down. */
+            foreach (Arr::sort($rows, fn (array $row) => blank($row['data']['code'] ?? null)) as $row) {
                 if ($row['errors'] !== [] || ($row['exists'] && ! $updateExisting)) {
                     continue;
                 }
@@ -93,7 +93,7 @@ class EquipmentImporter
                     Equipment::query()->findOrFail($row['id'])->update(Arr::except($row['data'], 'code'));
                     $done['updated']++;
                 } else {
-                    Equipment::create([...$row['data'], 'code' => $row['data']['code'] ?: Equipment::formatCode($next++)]);
+                    Equipment::create($row['data']);
                     $done['created']++;
                 }
             }

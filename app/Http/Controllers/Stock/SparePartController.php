@@ -42,7 +42,10 @@ class SparePartController extends Controller
 
     public function create(): View
     {
-        return view('parts.form', ['part' => new SparePart(['quantity' => 0, 'minimum_quantity' => 0, 'unit_cost' => 0])]);
+        return view('parts.form', [
+            'part' => new SparePart(['quantity' => 0, 'minimum_quantity' => 0, 'unit_cost' => 0]),
+            'nextNumber' => SparePart::nextNumber(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse

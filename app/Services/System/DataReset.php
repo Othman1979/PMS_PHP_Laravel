@@ -25,6 +25,7 @@ class DataReset
                 // Notification ids must keep growing: the Android app remembers the last one it has shown.
                 $table === 'user_notifications' ? DB::table($table)->delete() : DB::table($table)->truncate();
             }
+            DB::table('serials')->delete();
         });
         $this->deleteUploads(public_path('uploads'));
 

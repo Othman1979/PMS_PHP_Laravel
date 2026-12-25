@@ -88,7 +88,6 @@ class PurchaseRequestController extends Controller
                 'reason' => $data['reason'] ?? null,
                 'status' => PurchaseRequestStatus::PendingApproval,
             ]);
-            $purchase->update(['number' => sprintf('PR-%s-%05d', $purchase->created_at->format('Y'), $purchase->id)]);
             $purchase->items()->createMany($items);
 
             return $purchase;

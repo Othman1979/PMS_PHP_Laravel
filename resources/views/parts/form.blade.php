@@ -8,7 +8,7 @@
                 @if ($isEdit) @method('PUT') @endif
                 <x-form.input name="name" :label="__('Name')" :value="$part->name" required maxlength="200" />
                 <div class="row g-2 mb-3">
-                    <x-form.input name="part_number" :label="__('PartNumber')" :value="$part->part_number" wrap="col-sm-4" maxlength="100" />
+                    <x-form.input name="part_number" :label="__('PartNumber')" :value="$part->part_number" wrap="col-sm-4" :hint="$isEdit ? null : __('NumberHint')" placeholder="{{ $nextNumber ?? '' }}" maxlength="100" />
                     <x-form.input name="manufacturer" :label="__('Manufacturer')" :value="$part->manufacturer" wrap="col-sm-5" maxlength="200" />
                     <x-form.input name="unit" :label="__('Unit')" :value="$part->unit" wrap="col-sm-3" placeholder="{{ __('UnitPlaceholder') }}" maxlength="30" />
                 </div>

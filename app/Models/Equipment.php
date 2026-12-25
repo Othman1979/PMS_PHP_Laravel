@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\CalibrationStatus;
 use App\Enums\EquipmentCategory;
 use App\Enums\EquipmentStatus;
+use App\Models\Concerns\Numbered;
 use App\Models\Concerns\RemembersRelated;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -24,9 +25,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class Equipment extends Model
 {
-    use RemembersRelated;
+    use Numbered, RemembersRelated;
 
     protected $table = 'equipment';
+
+    protected static function numbering(): array
+    {
+        return ['column' => 'code', 'series' => 'EQ-', 'digits' => 4];
+    }
 
     protected function casts(): array
     {
@@ -50,28 +56,6 @@ class Equipment extends Model
             'next_calibration_date' => 'date',
             'commissioned_at' => 'datetime',
         ];
-    }
-
-    /**
-     * Number after the highest EQ- code in use, so gaps left by deleted equipment never cause a repeat.
-     *
-     * @param  iterable<int, string>  $reserved  codes about to be saved that must not be handed out
-     */
-    public static function nextCodeNumber(iterable $reserved = []): int
-    {
-        return (int) static::query()->where('code', 'like', 'EQ-%')->pluck('code')->concat($reserved)
-            ->map(fn (string $code) => preg_match('/^EQ-(\d{1,9})$/i', $code, $match) ? (int) $match[1] : 0)
-            ->max() + 1;
-    }
-
-    public static function formatCode(int $number): string
-    {
-        return sprintf('EQ-%04d', $number);
-    }
-
-    public static function nextCode(): string
-    {
-        return static::formatCode(static::nextCodeNumber());
     }
 
     public function labelWithDepartment(): string

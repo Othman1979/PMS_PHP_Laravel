@@ -79,6 +79,7 @@
     "CloseRequest": "Close Request",
     "ClosedRequests": "Closed",
     "Code": "Code",
+    "NumberHint": "Leave empty for the next number.",
     "CodeHint": "Leave empty to take the next number in the sequence automatically when saving, or type your own code.",
     "Color": "Color",
     "CompleteHint": "Describe the fault and what you fixed.",

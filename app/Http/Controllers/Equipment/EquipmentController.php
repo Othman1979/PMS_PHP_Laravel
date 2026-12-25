@@ -16,7 +16,6 @@ use App\Services\FileUploadService;
 use App\Support\Input;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,7 +26,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Throwable;
 
 class EquipmentController extends Controller
 {
@@ -104,7 +102,7 @@ class EquipmentController extends Controller
     {
         return view('equipment.form', [
             'equipment' => new Equipment(['status' => EquipmentStatus::Working, 'category' => EquipmentCategory::Refrigeration]),
-            'nextCode' => Equipment::nextCode(),
+            'nextCode' => Equipment::nextNumber(),
             'departments' => Department::choices(),
         ]);
     }
@@ -112,12 +110,7 @@ class EquipmentController extends Controller
     public function store(EquipmentRequest $request): RedirectResponse
     {
         $data = [...$request->equipmentData(), ...$request->uploads($this->files)];
-        $equipment = filled($data['code'] ?? null) ? Equipment::create($data) : retry(
-            3,
-            fn () => Equipment::create([...$data, 'code' => Equipment::nextCode()]),
-            0,
-            fn (Throwable $e) => $e instanceof UniqueConstraintViolationException,
-        );
+        $equipment = DB::transaction(fn () => Equipment::create($data));
 
         return $this->saved('equipment_created', $equipment);
     }

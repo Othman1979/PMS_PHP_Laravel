@@ -91,7 +91,6 @@ class RequestWorkflow
                 'food_safety_impact' => $foodSafetyImpact,
                 'follow_up_of_id' => $followUpOfId,
             ]);
-            $request->update(['request_number' => sprintf('MR-%s-%05d', $request->created_at->format('Y'), $request->id)]);
             $this->record($request, null, RequestStatus::New, $user, $escalationNote);
 
             return $request;

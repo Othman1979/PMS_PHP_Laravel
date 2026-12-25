@@ -30,7 +30,6 @@ class GoodsReceiving
                 'received_by_id' => $userId,
                 'attachment_url' => $this->files->url($invoice, 'receipts'),
             ]);
-            $receipt->update(['number' => sprintf('GR-%s-%05d', $receipt->received_at->format('Y'), $receipt->id)]);
             foreach ($lines as $line) {
                 $this->add($receipt, $line);
             }
