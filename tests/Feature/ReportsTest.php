@@ -130,4 +130,20 @@ class ReportsTest extends TestCase
     {
         $this->withUnencryptedCookie(SetLocale::COOKIE, 'ar')->get('/reports/requests/export/pdf')->assertOk()->assertHeader('content-type', 'application/pdf');
     }
+
+    public function test_a_long_report_still_exports_as_pdf(): void
+    {
+        $equipment = Equipment::where('code', 'EQ-FRZ-001')->firstOrFail();
+        $this->completedRequest($equipment, 100, 50);
+        $this->completedRequest($equipment, 20, 0);
+        $limit = ini_get('pcre.backtrack_limit');
+        ini_set('pcre.backtrack_limit', '2000');
+
+        try {
+            $pdf = $this->get('/reports/requests/export/pdf')->assertOk()->assertHeader('content-type', 'application/pdf');
+            $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        } finally {
+            ini_set('pcre.backtrack_limit', $limit);
+        }
+    }
 }

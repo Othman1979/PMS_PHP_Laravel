@@ -3,23 +3,20 @@
 namespace App\Reports;
 
 use App\Models\Equipment;
-use App\Models\MaintenanceRequest;
-use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use stdClass;
 
-/**
- * Maintenance spend per piece of equipment against its purchase price, to support
- * write-off decisions. Defaults to all time because the comparison is cumulative.
- */
 class EquipmentCostReport extends Report
 {
-    /** Maintenance-to-price ratio (%) from which write-off is recommended. */
+    protected array $filters = ['from', 'to', 'department_id', 'equipment_id'];
+
+    protected bool $allTime = true;
+
     public const WRITE_OFF_RATIO = 100.0;
 
-    /** Maintenance-to-price ratio (%) from which a review is suggested. */
     public const REVIEW_RATIO = 50.0;
 
-    /** Share (%) of the department's maintenance spend from which a review is suggested. */
     public const REVIEW_DEPARTMENT_SHARE = 40.0;
 
     public const VERDICT_OK = 'ok';
@@ -27,26 +24,6 @@ class EquipmentCostReport extends Report
     public const VERDICT_REVIEW = 'review';
 
     public const VERDICT_WRITE_OFF = 'write_off';
-
-    public function key(): string
-    {
-        return 'equipment-cost';
-    }
-
-    public function title(): string
-    {
-        return __('Report_EquipmentCost');
-    }
-
-    public function filterKeys(): array
-    {
-        return ['from', 'to', 'department_id', 'equipment_id'];
-    }
-
-    public function defaultFrom(): ?CarbonImmutable
-    {
-        return null;
-    }
 
     public function columns(): array
     {
@@ -73,57 +50,58 @@ class EquipmentCostReport extends Report
 
     public function rows(ReportFilters $filters): Collection
     {
-        $requests = $filters->requests()->whereNotNull('equipment_id')->get();
-        $byEquipment = $requests->groupBy('equipment_id');
-        $departmentTotals = $requests->groupBy('department_id')->map(fn (Collection $g) => $g->sum(fn (MaintenanceRequest $r) => $this->cost($r)));
+        $sums = $this->sums($filters->requests(allEquipment: true)->whereNotNull('equipment_id'), 'equipment_id', 'department_id');
+        $departmentTotals = $sums->groupBy('department_id')->map->sum('cost');
+        $equipment = Equipment::query()->with('department')
+            ->when($filters->equipmentId, fn (Builder $q) => $q->whereKey($filters->equipmentId))
+            ->get()->keyBy('id');
 
-        $equipment = Equipment::query()->with('department')->whereIn('id', $byEquipment->keys())->get()->keyBy('id');
-
-        return $byEquipment
-            ->map(function (Collection $group, int $equipmentId) use ($equipment, $departmentTotals) {
-                $item = $equipment->get($equipmentId);
-                if ($item === null) {
-                    return null;
-                }
-
-                $cost = round($group->sum(fn (MaintenanceRequest $r) => $this->cost($r)), 2);
-                $price = $item->purchase_price !== null ? (float) $item->purchase_price : null;
-                $ratio = $price !== null && $price > 0 ? round($cost / $price * 100, 1) : null;
-                $deptTotal = (float) ($departmentTotals->get($item->department_id) ?? 0);
-                $share = $deptTotal > 0 ? round($cost / $deptTotal * 100, 1) : 0.0;
-                $verdict = self::verdict($ratio, $share);
-
-                return [
-                    'code' => $item->code,
-                    'url' => route('equipment.show', $item),
-                    'equipment' => $item->name,
-                    'department' => $item->department?->localized_name ?? '-',
-                    'category' => $item->category->label(),
-                    'purchase_date' => $item->purchase_date?->format('Y-m-d'),
-                    'purchase_price' => $price,
-                    'requests' => $group->count(),
-                    'failures' => $group->filter(fn (MaintenanceRequest $r) => ! $r->is_preventive)->count(),
-                    'cost_labor' => round($group->sum(fn (MaintenanceRequest $r) => (float) $r->cost_labor), 2),
-                    'cost_parts' => round($group->sum(fn (MaintenanceRequest $r) => (float) $r->cost_parts), 2),
-                    'cost' => $cost,
-                    'avg_cost' => round($cost / $group->count(), 2),
-                    'ratio' => $ratio,
-                    'department_share' => $share,
-                    'last_request' => $group->max('created_at')?->format('Y-m-d'),
-                    'status' => $item->status->label(),
-                    'status_class' => $item->status->badge(),
-                    'verdict' => __('Verdict_'.$verdict),
-                    'verdict_code' => $verdict,
-                    'verdict_class' => match ($verdict) {
-                        self::VERDICT_WRITE_OFF => 'bg-danger',
-                        self::VERDICT_REVIEW => 'bg-warning text-dark',
-                        default => 'bg-success',
-                    },
-                ];
-            })
-            ->filter()
+        return $sums->groupBy('equipment_id')->intersectByKeys($equipment)
+            ->map(fn (Collection $group, int $id) => $this->row($equipment[$id], $group, (float) $departmentTotals->get($equipment[$id]->department_id)))
             ->sortBy([['ratio', 'desc'], ['cost', 'desc']])
             ->values();
+    }
+
+    /**
+     * @param  Collection<int, stdClass>  $sums  one per department that raised requests for this equipment
+     * @return array<string, mixed>
+     */
+    private function row(Equipment $equipment, Collection $sums, float $departmentTotal): array
+    {
+        $requests = (int) $sums->sum('requests');
+        $cost = round((float) $sums->sum('cost'), 2);
+        $price = $equipment->purchase_price === null ? null : (float) $equipment->purchase_price;
+        $ratio = $price > 0 ? round($cost / $price * 100, 1) : null;
+        $share = $departmentTotal > 0 ? round($cost / $departmentTotal * 100, 1) : 0.0;
+        $verdict = self::verdict($ratio, $share);
+
+        return [
+            'code' => $equipment->code,
+            'url' => route('equipment.show', $equipment),
+            'equipment' => $equipment->name,
+            'department' => $equipment->department?->localized_name ?? '-',
+            'category' => $equipment->category->label(),
+            'purchase_date' => $equipment->purchase_date?->format('Y-m-d'),
+            'purchase_price' => $price,
+            'requests' => $requests,
+            'failures' => $requests - (int) $sums->sum('preventive'),
+            'cost_labor' => round((float) $sums->sum('cost_labor'), 2),
+            'cost_parts' => round((float) $sums->sum('cost_parts'), 2),
+            'cost' => $cost,
+            'avg_cost' => round($cost / $requests, 2),
+            'ratio' => $ratio,
+            'department_share' => $share,
+            'last_request' => substr($sums->max('last_request'), 0, 10),
+            'status' => $equipment->status->label(),
+            'status_class' => $equipment->status->badge(),
+            'verdict' => __('Verdict_'.$verdict),
+            'verdict_code' => $verdict,
+            'verdict_class' => match ($verdict) {
+                self::VERDICT_WRITE_OFF => 'bg-danger',
+                self::VERDICT_REVIEW => 'bg-warning text-dark',
+                default => 'bg-success',
+            },
+        ];
     }
 
     public static function verdict(?float $ratio, float $departmentShare): string

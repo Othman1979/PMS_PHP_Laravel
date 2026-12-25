@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasLocalizedName;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name_en', 'name_ar', 'is_active'])]
 class Branch extends Model
 {
+    use HasLocalizedName;
+
     protected function casts(): array
     {
         return ['is_active' => 'boolean'];
@@ -21,7 +24,6 @@ class Branch extends Model
         return $this->hasMany(Department::class);
     }
 
-    /** Branch names are only shown and filtered on once the restaurant has more than one branch. */
     public static function isMulti(): bool
     {
         return once(fn () => static::query()->count() > 1);
@@ -37,10 +39,5 @@ class Branch extends Model
     protected function ordered(Builder $query): void
     {
         $query->orderBy('id');
-    }
-
-    public function getLocalizedNameAttribute(): string
-    {
-        return app()->getLocale() === 'ar' ? $this->name_ar : $this->name_en;
     }
 }

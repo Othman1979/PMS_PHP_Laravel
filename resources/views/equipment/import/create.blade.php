@@ -9,11 +9,7 @@
 
     <form method="post" enctype="multipart/form-data" action="{{ route('equipment.import.preview') }}">
         @csrf
-        <div class="mb-3">
-            <label class="form-label" for="file">{{ __('Import_File') }}</label>
-            <input id="file" name="file" type="file" accept=".xlsx,.xls" class="form-control @error('file') is-invalid @enderror" required>
-            @error('file')<span class="text-danger small">{{ $message }}</span>@enderror
-        </div>
+        <x-form.file name="file" :label="__('Import_File')" accept=".xlsx,.xls" required />
         <div class="d-flex gap-2">
             <button class="btn btn-primary">{{ __('Import_Preview') }}</button>
             <a class="btn btn-outline-secondary" href="{{ route('equipment.index') }}">{{ __('Cancel') }}</a>

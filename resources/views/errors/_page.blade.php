@@ -3,7 +3,7 @@
 <head>
     <x-head :title="$title" />
 </head>
-<body class="quick-body">
+<body>
     <main class="error-page">
         <div class="error-code">{{ $code }}</div>
         <h1 class="h4 mb-2">{{ $title }}</h1>

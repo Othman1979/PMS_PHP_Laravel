@@ -3,9 +3,8 @@
 namespace App\Models;
 
 use App\Enums\DepartmentConfirmation;
-use App\Enums\Permission;
 use App\Enums\RequestStatus;
-use App\Enums\Role;
+use App\Models\Concerns\RequestAccess;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,7 +24,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class MaintenanceRequest extends Model
 {
-    /** Points signed off before food-contact equipment goes back into production (label keys: Release_<item>). */
+    use RequestAccess;
+
+    public const ASSIGNABLE = [RequestStatus::New, RequestStatus::UnderReview, RequestStatus::Reopened];
+
+    public const IN_HAND = [RequestStatus::Assigned, RequestStatus::Accepted, RequestStatus::InProgress, RequestStatus::WaitingParts];
+
+    public const COMPLETABLE = [RequestStatus::InProgress, RequestStatus::WaitingParts];
+
     public const RELEASE_CHECKLIST = ['tools_removed', 'cleaned', 'sanitized', 'function_checked'];
 
     protected function casts(): array
@@ -119,11 +125,6 @@ class MaintenanceRequest extends Model
         ])));
     }
 
-    public function isLeadTechnician(User $user): bool
-    {
-        return $user->canBeAssigned() && $this->assigned_technician_id === $user->id;
-    }
-
     /** @return list<int> */
     public function actualTechnicianIds(): array
     {
@@ -134,11 +135,6 @@ class MaintenanceRequest extends Model
         return $this->teamMembers->whereNotNull('worked_at')->pluck('user_id')->all();
     }
 
-    public function hasTechnician(User $user): bool
-    {
-        return $user->canBeAssigned() && in_array($user->id, $this->technicianIds(), true);
-    }
-
     #[Scope]
     protected function assignedTo(Builder $query, int $userId): void
     {
@@ -147,7 +143,21 @@ class MaintenanceRequest extends Model
             ->orWhereHas('teamMembers', fn (Builder $member) => $member->where('user_id', $userId)->whereNull('removed_at')));
     }
 
-    /** The temporary-repair request this follow-up was generated from. */
+    #[Scope]
+    protected function openTasksOf(Builder $query, User $technician): void
+    {
+        $query->assignedTo($technician->id)->whereIn('status', self::IN_HAND)
+            ->orderByRaw('case when due_at is not null and due_at < ? then 0 else 1 end', [now()])
+            ->orderByRaw(Priority::rankSql().' desc')->orderBy('due_at')->orderBy('assigned_at');
+    }
+
+    #[Scope]
+    protected function lastDoneBy(Builder $query, User $technician): void
+    {
+        $query->assignedTo($technician->id)->whereIn('status', [RequestStatus::Completed, RequestStatus::Closed])
+            ->latest('completed_at')->limit(5);
+    }
+
     public function followUpOf(): BelongsTo
     {
         return $this->belongsTo(self::class, 'follow_up_of_id');
@@ -161,6 +171,11 @@ class MaintenanceRequest extends Model
     public function releasedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'released_by_id');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by_id');
     }
 
     public function plan(): BelongsTo
@@ -198,13 +213,19 @@ class MaintenanceRequest extends Model
         return ! in_array($this->status, RequestStatus::closed(), true);
     }
 
-    /** Past the SLA deadline of its priority and still not completed. */
     public function isOverdue(): bool
     {
         return $this->due_at !== null && $this->isOpen() && $this->due_at->isPast();
     }
 
-    /** Food-contact equipment must be cleaned, sanitized and signed off before the request can be closed. */
+    public function clearClosure(): static
+    {
+        return $this->fill([
+            'completed_at' => null, 'closed_at' => null, 'archived_at' => null, 'escalated_at' => null,
+            'cancelled_at' => null, 'cancelled_by_id' => null, 'cancel_reason' => null,
+        ]);
+    }
+
     public function requiresRelease(): bool
     {
         return $this->equipment !== null && $this->equipment->food_contact;
@@ -215,41 +236,15 @@ class MaintenanceRequest extends Model
         return $this->released_at !== null;
     }
 
-    /** Open follow-up (permanent repair) still pending for a temporary repair. */
-    public function cancelledBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'cancelled_by_id');
-    }
-
     public function hasOpenFollowUp(): bool
     {
         return $this->followUps()->whereNotIn('status', RequestStatus::closedValues())->exists();
-    }
-
-    /** Admin, food-safety officer or the department's manager may sign the release checklist. */
-    public function canRelease(User $user): bool
-    {
-        return $user->canApproveFoodSafety()
-            || ($user->role === Role::DepartmentManager && $this->department_id === $user->department_id);
     }
 
     #[Scope]
     protected function overdue(Builder $query): void
     {
         $query->whereNotNull('due_at')->where('due_at', '<', now())->whereNotIn('status', RequestStatus::closedValues());
-    }
-
-    /** Requests a user may see: staff see all, technicians only what is assigned to them, managers their department, others their own. */
-    #[Scope]
-    protected function visibleTo(Builder $query, User $user): void
-    {
-        match (true) {
-            $user->canWatchAllRequests() => null,
-            $user->role === Role::DepartmentManager => $query->where(fn (Builder $own) => $own
-                ->where('department_id', $user->department_id)->orWhere('created_by_id', $user->id)),
-            $user->role === Role::Technician => $query->assignedTo($user->id),
-            default => $query->where('created_by_id', $user->id),
-        };
     }
 
     #[Scope]
@@ -269,7 +264,6 @@ class MaintenanceRequest extends Model
         return $this->archived_at !== null;
     }
 
-    /** Terminal requests older than the configured retention are archived; the latest terminal timestamp is the reference. */
     #[Scope]
     protected function archivable(Builder $query, int $days): void
     {
@@ -281,50 +275,5 @@ class MaintenanceRequest extends Model
                 ->orWhere(fn (Builder $c) => $c->where('status', RequestStatus::Closed)->where('closed_at', '<', $cutoff))
                 ->orWhere(fn (Builder $c) => $c->where('status', RequestStatus::Completed)->where('completed_at', '<', $cutoff))
                 ->orWhere(fn (Builder $c) => $c->whereNull('cancelled_at')->whereNull('closed_at')->whereNull('completed_at')->where('updated_at', '<', $cutoff)));
-    }
-
-    public function isVisibleTo(User $user): bool
-    {
-        return match (true) {
-            $user->canWatchAllRequests() => true,
-            $user->role === Role::DepartmentManager => $this->department_id === $user->department_id || $this->created_by_id === $user->id,
-            $user->role === Role::Technician => $this->hasTechnician($user),
-            default => $this->created_by_id === $user->id,
-        };
-    }
-
-    /** Technicians never cancel; staff with the cancel permission may cancel until the request is closed; a requester may only withdraw their own request before work starts. */
-    public function canCancel(User $user): bool
-    {
-        if ($user->isTechnician() || in_array($this->status, [RequestStatus::Closed, RequestStatus::Cancelled], true)) {
-            return false;
-        }
-        if ($user->hasPermission(Permission::RequestsCancel)) {
-            return true;
-        }
-
-        return $user->hasPermission(Permission::RequestsCancelOwn)
-            && $this->created_by_id === $user->id
-            && in_array($this->status, [RequestStatus::New, RequestStatus::UnderReview, RequestStatus::Assigned], true);
-    }
-
-    public function canReopen(User $user): bool
-    {
-        return ! $user->isTechnician()
-            && in_array($this->status, [RequestStatus::Closed, RequestStatus::Cancelled], true)
-            && $user->hasPermission(Permission::RequestsReopen);
-    }
-
-    /** Requester or the requester's department manager (and admin) may confirm completion. */
-    public function isRequesterSide(User $user): bool
-    {
-        return $this->created_by_id === $user->id
-            || ($user->role === Role::DepartmentManager && $this->department_id === $user->department_id)
-            || $user->isAdmin();
-    }
-
-    public function isAssignedTo(User $user): bool
-    {
-        return $user->isAdmin() || $this->assigned_technician_id === $user->id;
     }
 }

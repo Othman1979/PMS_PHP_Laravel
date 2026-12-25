@@ -3,10 +3,7 @@
     <form method="get" class="row g-2 mb-3 align-items-center">
         <div class="col-6 col-md-auto">
             <select name="user_id" class="form-select">
-                <option value="">{{ __('Who') }}</option>
-                @foreach ($users as $u)
-                    <option value="{{ $u->id }}" @selected(($filters['user_id'] ?? null) == $u->id)>{{ $u->full_name }}</option>
-                @endforeach
+                <x-form.options :options="$users" text="full_name" :value="$filters['user_id'] ?? null" :placeholder="__('Who')" />
             </select>
         </div>
         <div class="col-6 col-md-auto">
@@ -39,7 +36,7 @@
                         <td data-label="IP" dir="ltr" class="small text-muted">{{ $log->ip }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="text-center text-muted">{{ __('NoData') }}</td></tr>
+                    <x-empty-row cols="5" />
                 @endforelse
             </tbody>
         </table>

@@ -1,68 +1,57 @@
-/* Opens add/edit forms as a centered window over the current page. */
+/* Opens add/edit forms (addresses ending in FORM_PATH) in a window over the current page. The form itself runs in an iframe. */
 (function () {
-    var FORM_PATH = /\/(create|edit|receive|password)\/?$/;
-    var script = document.currentScript;
-    var closeLabel = (script && script.dataset.closeLabel) || 'Close';
+    const FORM_PATH = /\/(create|edit|receive|password)\/?$/;
+    const closeLabel = document.currentScript.dataset.closeLabel;
 
-    function toUrl(href) {
-        try { return new URL(href, window.location.href); } catch (e) { return null; }
+    /* The address of a normal click on a link inside this site, otherwise null. */
+    function clickedUrl(e) {
+        const link = e.target.closest('a[href]');
+        if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return null;
+        if (link.target || link.hasAttribute('download') || 'noDialog' in link.dataset || link.getAttribute('href').startsWith('#')) return null;
+        const url = new URL(link.href, location.href);
+        return url.origin === location.origin ? url : null;
     }
+    const isForm = url => FORM_PATH.test(url.pathname);
 
-    function isFormUrl(url) {
-        return url && url.origin === window.location.origin && FORM_PATH.test(url.pathname);
-    }
-
-    function withDialogFlag(url) {
-        var u = new URL(url.href);
-        u.searchParams.set('dialog', '1');
-        return u.href;
-    }
-
-    function plainClick(e, link) {
-        return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey
-            && !link.target && !link.hasAttribute('download') && !link.hasAttribute('data-no-dialog');
+    function inDialog(url) {
+        const address = new URL(url);
+        address.searchParams.set('dialog', '1');
+        return address.href;
     }
 
     if (document.body.classList.contains('in-dialog')) {
-        var host = window.parent !== window ? window.parent.CmmsFormDialog : null;
+        const host = window.parent !== window && window.parent.CmmsFormDialog;
         if (!host) {
-            var direct = new URL(window.location.href);
-            direct.searchParams.delete('dialog');
-            window.location.replace(direct.href);
+            const page = new URL(location.href);
+            page.searchParams.delete('dialog');
+            location.replace(page.href);
             return;
         }
-
-        document.querySelectorAll('form').forEach(function (form) {
-            if (form.querySelector('input[name="_dialog"]')) return;
-            var input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = '_dialog';
-            input.value = '1';
-            form.appendChild(input);
-        });
-
-        document.addEventListener('click', function (e) {
-            var link = e.target.closest('a[href]');
-            if (!link || !plainClick(e, link)) return;
-            var url = toUrl(link.getAttribute('href'));
-            if (!url || url.origin !== window.location.origin || link.getAttribute('href').charAt(0) === '#') return;
+        document.querySelectorAll('form').forEach(form => form.insertAdjacentHTML('beforeend', '<input type="hidden" name="_dialog" value="1">'));
+        document.addEventListener('click', e => {
+            const url = clickedUrl(e);
+            if (!url) return;
             e.preventDefault();
-            if (isFormUrl(url)) {
-                window.location.href = withDialogFlag(url);
-            } else if (link.closest('form')) {
-                host.close();
-            } else {
-                host.navigate(url.href);
-            }
+            if (isForm(url)) location.href = inDialog(url);
+            else if (e.target.closest('form')) host.close();
+            else host.navigate(url.href);
         });
-
-        document.addEventListener('keydown', function (e) {
+        document.addEventListener('keydown', e => {
             if (e.key === 'Escape' && !document.querySelector('.dropdown-menu.show')) host.close();
         });
         return;
     }
 
-    var overlay = null, frame = null, titleEl = null, loads = 0, resizeObserver = null, lastFocus = null;
+    let overlay = null;
+    let frame = null;
+    let loads = 0;
+    let lastFocus = null;
+    const resizeObserver = new ResizeObserver(fit);
+
+    function fit() {
+        const root = frame?.contentDocument?.documentElement;
+        if (root) frame.style.height = root.scrollHeight + 'px';
+    }
 
     function build() {
         overlay = document.createElement('div');
@@ -73,104 +62,85 @@
             '<button type="button" class="fdialog-close"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>' +
             '<div class="fdialog-body"><div class="fdialog-loading"><span class="spinner-border spinner-border-sm"></span></div>' +
             '<iframe class="fdialog-frame" title=""></iframe></div></div>';
-        var closeBtn = overlay.querySelector('.fdialog-close');
-        closeBtn.setAttribute('aria-label', closeLabel);
-        closeBtn.title = closeLabel;
-        closeBtn.addEventListener('click', close);
-        titleEl = overlay.querySelector('.fdialog-title');
+        const button = overlay.querySelector('.fdialog-close');
+        button.setAttribute('aria-label', closeLabel);
+        button.title = closeLabel;
+        button.addEventListener('click', close);
         frame = overlay.querySelector('.fdialog-frame');
         frame.addEventListener('load', onFrameLoad);
         document.body.appendChild(overlay);
     }
 
-    function fit() {
-        if (!frame || !frame.contentDocument || !frame.contentDocument.body) return;
-        frame.style.height = frame.contentDocument.documentElement.scrollHeight + 'px';
-    }
-
     function onFrameLoad() {
-        if (!overlay) return;
-        var doc;
-        try { doc = frame.contentDocument; } catch (e) { doc = null; }
-        if (!doc || !doc.body || doc.URL === 'about:blank') return;
-        if (doc.body.hasAttribute('data-dialog-close')) return;
+        const doc = frame?.contentDocument;
+        if (!doc?.body || doc.URL === 'about:blank' || doc.body.hasAttribute('data-dialog-close')) return;
         if (!doc.body.classList.contains('in-dialog')) {
             navigate(frame.contentWindow.location.href);
             return;
         }
         loads++;
-        overlay.querySelector('.fdialog').setAttribute('data-size', doc.body.getAttribute('data-dialog-size') || 'md');
+        overlay.querySelector('.fdialog').dataset.size = doc.body.dataset.dialogSize || 'md';
         overlay.classList.remove('is-loading');
-        var heading = doc.querySelector('.dialog-main h1, .dialog-main h2');
-        var title = heading ? heading.textContent.trim() : doc.title;
+
+        const main = doc.querySelector('.dialog-main');
+        const heading = main.querySelector('h1, h2');
+        const title = heading ? heading.textContent.trim() : doc.title;
         if (heading) {
-            var wrap = heading.parentElement;
-            heading.classList.add('d-none');
-            if (wrap && wrap !== doc.querySelector('.dialog-main') && wrap.children.length === 1) wrap.classList.add('d-none');
+            const isAlone = heading.parentElement !== main && heading.parentElement.children.length === 1;
+            (isAlone ? heading.parentElement : heading).classList.add('d-none');
         }
-        titleEl.textContent = title;
+        overlay.querySelector('.fdialog-title').textContent = title;
         frame.title = title;
-        if (resizeObserver) resizeObserver.disconnect();
-        if (window.ResizeObserver) {
-            resizeObserver = new ResizeObserver(fit);
-            resizeObserver.observe(doc.body);
-        }
+
+        resizeObserver.disconnect();
+        resizeObserver.observe(doc.body);
         fit();
-        var invalid = doc.querySelector('.is-invalid, .alert-danger');
-        var first = doc.querySelector('.dialog-main input:not([type=hidden]):not([disabled]), .dialog-main select, .dialog-main textarea');
-        if (invalid && invalid.scrollIntoView) invalid.scrollIntoView({ block: 'nearest' });
-        if (first && window.matchMedia('(pointer: fine)').matches) first.focus({ preventScroll: true });
+        doc.querySelector('.is-invalid, .alert-danger')?.scrollIntoView({ block: 'nearest' });
+        if (window.matchMedia('(pointer: fine)').matches) {
+            main.querySelector('input:not([type=hidden]):not([disabled]), select, textarea')?.focus({ preventScroll: true });
+        }
     }
 
     function open(url) {
         if (!overlay) build();
         lastFocus = document.activeElement;
         loads = 0;
-        titleEl.textContent = '';
-        frame.style.height = '';
         overlay.classList.add('is-loading');
-        overlay.querySelector('.fdialog').setAttribute('data-size', 'md');
         document.body.classList.remove('pane-open');
         document.body.classList.add('fdialog-open');
-        frame.src = withDialogFlag(url);
-        requestAnimationFrame(function () { overlay.classList.add('show'); });
+        frame.src = inDialog(url);
+        requestAnimationFrame(() => overlay.classList.add('show'));
     }
 
-    function teardown() {
-        if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null; }
-        if (overlay) overlay.remove();
-        overlay = null; frame = null; titleEl = null;
+    function remove() {
+        resizeObserver.disconnect();
+        overlay?.remove();
+        overlay = frame = null;
         document.body.classList.remove('fdialog-open');
     }
 
+    /* More than one load means the form was sent at least once, so the page below may be out of date. */
     function close() {
         if (!overlay) return;
-        var changed = loads > 1;
-        teardown();
-        if (changed) {
-            window.location.reload();
-        } else if (lastFocus && lastFocus.focus) {
-            lastFocus.focus();
-        }
+        remove();
+        if (loads > 1) location.reload();
+        else lastFocus?.focus();
     }
 
     function navigate(href) {
-        teardown();
-        window.location.href = href;
+        remove();
+        location.href = href;
     }
 
-    window.CmmsFormDialog = { open: open, close: close, navigate: navigate };
+    window.CmmsFormDialog = { open, close, navigate };
 
-    document.addEventListener('click', function (e) {
-        var link = e.target.closest('a[href]');
-        if (!link || !plainClick(e, link)) return;
-        var url = toUrl(link.getAttribute('href'));
-        if (!isFormUrl(url)) return;
+    document.addEventListener('click', e => {
+        const url = clickedUrl(e);
+        if (!url || !isForm(url)) return;
         e.preventDefault();
         open(url);
     });
-
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && overlay) close();
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') close();
     });
 })();

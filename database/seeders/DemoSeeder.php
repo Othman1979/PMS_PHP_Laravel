@@ -81,7 +81,6 @@ class DemoSeeder extends Seeder
             'checklist_id' => Checklist::where('category', EquipmentCategory::Refrigeration)->value('id'),
             'next_due_date' => today()->addDays(5),
         ]);
-        $freezer->update(['next_maintenance_date' => today()->addDays(5)]);
 
         foreach ([
             ['Door Gasket (Universal)', 10, 45, 3, true], ['Hood Filter', 6, 120, 2, false],

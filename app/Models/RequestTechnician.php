@@ -23,9 +23,4 @@ class RequestTechnician extends Model
     {
         return $this->belongsTo(User::class);
     }
-
-    public function request(): BelongsTo
-    {
-        return $this->belongsTo(MaintenanceRequest::class, 'request_id');
-    }
 }

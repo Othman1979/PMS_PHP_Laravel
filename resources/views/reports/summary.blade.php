@@ -1,8 +1,11 @@
 <x-layouts.app :title="$report->title()">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h2 class="mb-0">{{ __('Reports') }}</h2>
-        @include('reports._toolbar')
-    </div>
+    <x-slot:styles>
+        <link rel="stylesheet" href="{{ \App\Support\Asset::url('css/reports.css') }}">
+    </x-slot:styles>
+
+    <x-page-header :title="__('Reports')" class="flex-wrap gap-2">
+        @include('reports._toolbar', ['printsPage' => true])
+    </x-page-header>
 
     @include('reports._tabs')
     @include('reports._filters')
@@ -37,11 +40,11 @@
                                 @forelse ($section['rows'] as $row)
                                     <tr>
                                         @foreach ($section['columns'] as $c)
-                                            <td @class(['text-end num' => $c->isNumeric()])>{{ \App\Reports\ReportExporter::format($c, $row[$c->key] ?? null) }}</td>
+                                            <td @class(['text-end num' => $c->isNumeric()])>{{ $c->format($row[$c->key] ?? null) }}</td>
                                         @endforeach
                                     </tr>
                                 @empty
-                                    <tr><td colspan="{{ count($section['columns']) }}" class="text-center text-muted">{{ __('NoData') }}</td></tr>
+                                    <x-empty-row :cols="count($section['columns'])" />
                                 @endforelse
                             </tbody>
                         </table>

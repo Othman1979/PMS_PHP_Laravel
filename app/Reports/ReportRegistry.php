@@ -2,11 +2,12 @@
 
 namespace App\Reports;
 
+use Illuminate\Support\Arr;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class ReportRegistry
 {
-    /** @var list<class-string<Report>> */
+    /** @var list<class-string<Report>> in tab order */
     private const REPORTS = [
         RequestsReport::class,
         SummaryReport::class,
@@ -30,12 +31,6 @@ final class ReportRegistry
 
     public static function resolve(string $key): Report
     {
-        foreach (self::all() as $report) {
-            if ($report->key() === $key) {
-                return $report;
-            }
-        }
-
-        throw new NotFoundHttpException;
+        return Arr::first(self::all(), fn (Report $report) => $report->key() === $key) ?? throw new NotFoundHttpException;
     }
 }

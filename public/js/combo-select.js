@@ -3,21 +3,14 @@
  * hide/disable options or set .value keep working. Opt out with data-no-search. */
 (function () {
     const MIN_OPTIONS = 8;
-    const EMPTY = document.currentScript?.dataset.empty || '—';
+    const EMPTY = document.currentScript.dataset.empty;
     const valueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
     const indexDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
     let uid = 0;
 
-    function norm(s) {
-        return String(s || '').toLowerCase()
-            .replace(/[\u064B-\u0652]/g, '')
-            .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
-            .trim();
-    }
-
-    function normChar(c) {
-        return c.toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
-    }
+    /* Lower case, without Arabic vowel marks, and with the letters people type interchangeably made equal. */
+    const fold = s => s.toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+    const norm = s => fold(s).trim();
 
     /* Label split into text nodes with the part matching q (already normalized) wrapped in <mark>. */
     function marked(label, q) {
@@ -25,7 +18,7 @@
         let flat = '';
         const at = [];
         for (let i = 0; i < label.length; i++) {
-            const c = normChar(label[i]);
+            const c = fold(label[i]);
             for (let k = 0; k < c.length; k++) at.push(i);
             flat += c;
         }
@@ -50,7 +43,7 @@
         wrap.className = 'combo';
         const input = document.createElement('input');
         input.type = 'text';
-        input.className = select.className.replace(/\bform-select-sm\b/, 'form-select-sm') + ' combo-input';
+        input.className = select.className + ' combo-input';
         input.setAttribute('form', 'combo-none');
         input.setAttribute('role', 'combobox');
         input.setAttribute('aria-expanded', 'false');
@@ -187,7 +180,7 @@
         select.addEventListener('invalid', () => input.classList.add('is-invalid'));
         select.form?.addEventListener('reset', () => setTimeout(sync));
         new MutationObserver(sync).observe(select, { attributes: true, attributeFilter: ['disabled', 'class'], childList: true, subtree: true });
-        select.combo = { sync, input };
+        select.combo = true;
         sync();
     }
 
@@ -195,7 +188,6 @@
         (root.matches?.('select') ? [root] : [...(root.querySelectorAll?.('select') || [])]).forEach(enhance);
     }
 
-    window.CmmsCombo = { enhance, scan, norm };
     scan(document);
     new MutationObserver(records => records.forEach(r => r.addedNodes.forEach(n => n.nodeType === 1 && scan(n))))
         .observe(document.body, { childList: true, subtree: true });

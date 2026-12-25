@@ -82,6 +82,21 @@ class BranchesTest extends TestCase
         $this->assertSame('المطبخ - مرج الحمام', $marjKitchen->fresh()->localized_name);
     }
 
+    public function test_phone_names_departments_with_their_branch(): void
+    {
+        [, $marjKitchen] = $this->secondBranch();
+        Equipment::where('code', 'EQ-FRZ-001')->firstOrFail()->update(['department_id' => $marjKitchen->id]);
+        $this->user('employee')->forceFill(['department_id' => $marjKitchen->id, 'api_token' => hash('sha256', 'phone')])->save();
+        $this->withToken('phone');
+
+        $this->assertEquals(
+            [['id' => $marjKitchen->id, 'en' => 'Kitchen - Marj Al Hamam', 'ar' => 'المطبخ - مرج الحمام', 'branch' => null]],
+            $this->getJson('/api/request-options')->assertOk()->json('departments'));
+        $this->getJson('/api/equipment?q=EQ-FRZ-001')->assertOk()
+            ->assertJsonPath('items.0.departmentEn', 'Kitchen - Marj Al Hamam')
+            ->assertJsonPath('items.0.departmentAr', 'المطبخ - مرج الحمام');
+    }
+
     public function test_dashboard_shows_both_branches_and_filters_to_one(): void
     {
         [$marj, $marjKitchen, $mainDepartment] = $this->secondBranch();

@@ -10,7 +10,7 @@ use App\Models\UserNotification;
 use App\Support\Localized;
 use Closure;
 use GuzzleHttp\Client;
-use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
 use Minishlink\WebPush\Subscription;
 use Minishlink\WebPush\WebPush;
@@ -29,68 +29,47 @@ class WebPushService
     }
 
     /**
-     * Sends the same text to every recipient (already in the right language).
-     *
      * @param  iterable<int>|int  $userIds
-     */
-    public function sendToUsers(iterable|int $userIds, string $title, string $body, ?string $url = null, ?string $tag = null): void
-    {
-        $this->sendLocalized($userIds, fn () => [$title, $body], $url, $tag);
-    }
-
-    /**
-     * Builds the title/body once per recipient language so every user reads the notification in their own language,
-     * stores an in-app copy (bell icon, pushed live over WebSocket) and queues the browser push for subscribed devices.
-     * Without a queue worker (QUEUE_CONNECTION=sync) the push runs right after the response is sent.
-     *
-     * @param  iterable<int>|int  $userIds
-     * @param  Closure(string $locale): array{0: string, 1: string}  $message
+     * @param  Closure(string $locale): array{0: string, 1: string}  $message  title and body
      */
     public function sendLocalized(iterable|int $userIds, Closure $message, ?string $url = null, ?string $tag = null): void
     {
-        $ids = is_int($userIds) ? [$userIds] : collect($userIds)->filter()->unique()->values()->all();
-        if ($ids === []) {
+        $this->sendTo(User::query()->whereKey(collect($userIds))->where('is_active', true)->get(['id', 'locale']), $message, $url, $tag);
+    }
+
+    /**
+     * Writes the message once per language, stores it for the bell and pushes it to open tabs and subscribed browsers.
+     *
+     * @param  Collection<int, User>  $users
+     * @param  Closure(string $locale): array{0: string, 1: string}  $message  title and body
+     */
+    public function sendTo(Collection $users, Closure $message, ?string $url = null, ?string $tag = null): void
+    {
+        if ($users->isEmpty()) {
             return;
         }
 
-        $users = User::query()->whereKey($ids)->where('is_active', true)->get(['id', 'locale']);
-        $subscriptions = $this->isConfigured()
-            ? PushSubscription::query()->whereIn('user_id', $ids)->get(['id', 'user_id'])->groupBy('user_id')
+        $owners = $this->isConfigured()
+            ? PushSubscription::query()->whereIn('user_id', $users->modelKeys())->pluck('user_id', 'id')
             : collect();
-        $fallback = config('app.locale');
 
-        $users->groupBy(fn (User $u) => $u->locale ?: $fallback)->each(function (Collection $group, string $locale) use ($message, $url, $tag, $subscriptions) {
+        foreach ($users->groupBy(fn (User $user) => $user->preferredLocale()) as $locale => $group) {
             [$title, $body] = Localized::in($locale, $message);
+            $text = ['title' => $title, 'body' => $body, 'url' => $url, 'tag' => $tag];
 
-            foreach ($group as $user) {
-                $notification = UserNotification::create([
-                    'user_id' => $user->id, 'title' => $title, 'body' => $body, 'url' => $url, 'tag' => $tag,
-                ]);
-                UserNotified::dispatch($notification);
-            }
+            UserNotification::query()->fillAndInsert($group->map(fn (User $user) => ['user_id' => $user->id, ...$text])->values()->all());
+            UserNotified::dispatch($group->modelKeys(), ...$text);
 
-            $subscriptionIds = $group->flatMap(fn (User $u) => $subscriptions->get($u->id, collect())->pluck('id'))->all();
-            if ($subscriptionIds === []) {
-                return;
+            $subscriptions = $owners->intersect($group->modelKeys())->keys()->all();
+            if ($subscriptions !== []) {
+                $job = new SendWebPushNotification($subscriptions, json_encode($text, JSON_UNESCAPED_UNICODE));
+                config('queue.default') === 'sync' ? dispatch($job)->afterResponse() : dispatch($job);
             }
-
-            $payload = json_encode(['title' => $title, 'body' => $body, 'url' => $url, 'tag' => $tag], JSON_UNESCAPED_UNICODE);
-            $job = new SendWebPushNotification($subscriptionIds, $payload);
-            if (config('queue.default') === 'sync') {
-                dispatch($job)->afterResponse();
-            } else {
-                dispatch($job);
-            }
-        });
+        }
     }
 
-    /** @param Collection<int, PushSubscription> $subscriptions */
+    /** @param  Collection<int, PushSubscription>  $subscriptions */
     public function deliver(Collection $subscriptions, string $payload): void
-    {
-        $this->send($subscriptions, $payload);
-    }
-
-    private function send(Collection $subscriptions, string $payload): void
     {
         try {
             $webPush = new WebPush(['VAPID' => [
@@ -99,11 +78,11 @@ class WebPushService
                 'privateKey' => config('cmms.vapid.private_key'),
             ]], ['TTL' => 86400, 'urgency' => 'high'], new Client(['timeout' => 10, 'connect_timeout' => 5]));
 
-            foreach ($subscriptions as $sub) {
+            foreach ($subscriptions as $subscription) {
                 $webPush->queueNotification(Subscription::create([
-                    'endpoint' => $sub->endpoint,
-                    'publicKey' => $sub->p256dh,
-                    'authToken' => $sub->auth,
+                    'endpoint' => $subscription->endpoint,
+                    'publicKey' => $subscription->p256dh,
+                    'authToken' => $subscription->auth,
                     'contentEncoding' => 'aes128gcm',
                 ]), $payload);
             }

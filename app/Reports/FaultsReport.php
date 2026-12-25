@@ -2,30 +2,16 @@
 
 namespace App\Reports;
 
-use App\Models\MaintenanceRequest;
+use App\Models\FaultCause;
+use App\Models\FaultType;
 use Illuminate\Support\Collection;
+use stdClass;
 
 class FaultsReport extends Report
 {
-    public function key(): string
-    {
-        return 'faults';
-    }
+    protected array $filters = ['from', 'to', 'department_id', 'equipment_id', 'technician_id', 'fault_type_id', 'fault_cause_id', 'state'];
 
-    public function title(): string
-    {
-        return __('Report_Faults');
-    }
-
-    public function filterKeys(): array
-    {
-        return ['from', 'to', 'department_id', 'equipment_id', 'technician_id', 'fault_type_id', 'fault_cause_id', 'state'];
-    }
-
-    public function defaultGroup(): ?string
-    {
-        return 'fault_type';
-    }
+    protected ?string $group = 'fault_type';
 
     public function columns(): array
     {
@@ -43,25 +29,22 @@ class FaultsReport extends Report
 
     public function rows(ReportFilters $filters): Collection
     {
-        $requests = $filters->requests()->where('is_preventive', false)->with(['faultType', 'faultCause'])->get();
-        $total = $requests->count();
+        $requests = $this->requests($filters)->where('is_preventive', false);
+        $types = FaultType::all()->pluck('localized_name', 'id');
+        $causes = FaultCause::all()->pluck('localized_name', 'id');
 
         return $requests
-            ->groupBy(fn (MaintenanceRequest $r) => ($r->fault_type_id ?? 0).'|'.($r->fault_cause_id ?? 0))
-            ->map(function (Collection $group) use ($total) {
-                $first = $group->first();
-
-                return [
-                    'fault_type' => $first->faultType?->localized_name ?? __('NotSpecified'),
-                    'fault_cause' => $first->faultCause?->localized_name ?? __('NotSpecified'),
-                    'requests' => $group->count(),
-                    'completed' => $group->filter(fn (MaintenanceRequest $r) => $r->completed_at !== null)->count(),
-                    'equipment_count' => $group->pluck('equipment_id')->filter()->unique()->count(),
-                    'avg_completion' => $this->avgHours($group, 'completed_at'),
-                    'cost' => round($group->sum(fn (MaintenanceRequest $r) => $this->cost($r)), 2),
-                    'share' => $total > 0 ? round($group->count() / $total * 100, 1) : 0,
-                ];
-            })
+            ->groupBy(fn (stdClass $r) => $r->fault_type_id.'|'.$r->fault_cause_id)
+            ->map(fn (Collection $group) => [
+                'fault_type' => $types->get($group[0]->fault_type_id, __('NotSpecified')),
+                'fault_cause' => $causes->get($group[0]->fault_cause_id, __('NotSpecified')),
+                'requests' => $group->count(),
+                'completed' => $group->whereNotNull('completed_at')->count(),
+                'equipment_count' => $group->pluck('equipment_id')->filter()->unique()->count(),
+                'avg_completion' => $this->avgHours($group, 'completed_at'),
+                'cost' => round($group->sum('cost'), 2),
+                'share' => round($group->count() / $requests->count() * 100, 1),
+            ])
             ->sortByDesc('requests')
             ->values();
     }

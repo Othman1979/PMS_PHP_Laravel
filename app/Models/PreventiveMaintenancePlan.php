@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\PmStrategy;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,6 +24,25 @@ class PreventiveMaintenancePlan extends Model
             'next_due_date' => 'date',
             'is_active' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(fn (self $plan) => $plan->updateEquipmentDate());
+        static::deleted(fn (self $plan) => $plan->updateEquipmentDate());
+    }
+
+    private function updateEquipmentDate(): void
+    {
+        Equipment::query()->whereKey(array_filter([$this->equipment_id, $this->getOriginal('equipment_id')]))->update([
+            'next_maintenance_date' => self::query()->selectRaw('min(next_due_date)')->whereColumn('equipment_id', 'equipment.id')->where('is_active', true),
+        ]);
+    }
+
+    #[Scope]
+    protected function due(Builder $query): void
+    {
+        $query->where('is_active', true)->whereDate('next_due_date', '<=', today());
     }
 
     public function equipment(): BelongsTo
@@ -46,11 +67,23 @@ class PreventiveMaintenancePlan extends Model
 
     public function isOverdue(): bool
     {
-        return $this->is_active && $this->next_due_date->lt(today());
+        return $this->is_active && $this->dueDay() < today()->toDateString();
     }
 
     public function dueSoon(int $days = 7): bool
     {
-        return $this->is_active && ! $this->isOverdue() && $this->next_due_date->lte(today()->addDays($days));
+        if (! $this->is_active) {
+            return false;
+        }
+        $today = today();
+        $due = $this->dueDay();
+
+        return $due >= $today->toDateString() && $due <= $today->addDays($days)->toDateString();
+    }
+
+    /** The due date as Y-m-d text: the date cast builds a new object on every read, too slow for a long list of plans. */
+    private function dueDay(): string
+    {
+        return substr($this->attributes['next_due_date'], 0, 10);
     }
 }

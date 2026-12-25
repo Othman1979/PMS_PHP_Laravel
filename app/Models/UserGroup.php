@@ -4,16 +4,20 @@ namespace App\Models;
 
 use App\Enums\Permission;
 use App\Enums\Role;
+use App\Models\Concerns\HasLocalizedName;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
-/** A named bundle of permissions; users inherit the union of the groups they belong to. */
 #[Fillable(['name_ar', 'name_en', 'description', 'default_for_role'])]
 class UserGroup extends Model
 {
+    use HasLocalizedName;
+
+    public static int $version = 0;
+
     protected function casts(): array
     {
         return ['default_for_role' => Role::class];
@@ -29,25 +33,26 @@ class UserGroup extends Model
         return $this->belongsToMany(User::class)->withTimestamps();
     }
 
-    public function getLocalizedNameAttribute(): string
-    {
-        $name = app()->getLocale() === 'ar' ? $this->name_ar : $this->name_en;
-
-        return $name ?: ($this->name_en ?: $this->name_ar);
-    }
-
     /** @return list<string> */
     public function permissionValues(): array
     {
         return $this->permissions->pluck('permission')->all();
     }
 
+    /** Nobody passes on the settings permission without having it. */
+    public function isGrantableBy(User $user): bool
+    {
+        return $user->hasPermission(Permission::SettingsManage) || ! in_array(Permission::SettingsManage->value, $this->permissionValues(), true);
+    }
+
     /** @param  list<string>  $permissions */
     public function syncPermissions(array $permissions): void
     {
         $valid = array_values(array_intersect(array_unique($permissions), Permission::values()));
-        $this->permissions()->delete();
-        $this->permissions()->createMany(array_map(fn (string $p) => ['permission' => $p], $valid));
+        DB::transaction(function () use ($valid) {
+            $this->permissions()->delete();
+            $this->permissions()->createMany(array_map(fn (string $p) => ['permission' => $p], $valid));
+        }, attempts: 3);
         static::flushCache();
     }
 
@@ -56,7 +61,6 @@ class UserGroup extends Model
         return static::query()->where('default_for_role', $role->value)->first();
     }
 
-    /** Creates the built-in group for each role (idempotent) so a fresh install behaves like before groups existed. */
     public static function seedDefaults(): void
     {
         $names = [
@@ -79,11 +83,6 @@ class UserGroup extends Model
 
     public static function flushCache(): void
     {
-        Cache::increment('user_groups.version');
-    }
-
-    public static function cacheVersion(): int
-    {
-        return (int) Cache::rememberForever('user_groups.version', fn () => 1);
+        self::$version++;
     }
 }

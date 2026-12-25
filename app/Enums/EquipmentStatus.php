@@ -4,7 +4,7 @@ namespace App\Enums;
 
 enum EquipmentStatus: string
 {
-    use HasLabel;
+    use HasBadge, HasLabel;
 
     private const LABEL_PREFIX = 'EqStatus_';
 

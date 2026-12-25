@@ -1,19 +1,30 @@
 @php
-    $user = auth()->user();
-    $canManage = $user->canManage();
+    use App\Enums\Permission as P;
+    $canOrder = auth()->user()->can(P::PmManage);
+    $canManage = auth()->user()->can(P::PartsManage);
+    $canDelete = auth()->user()->can(P::PartsDelete);
+    $adjustLink = \App\Support\RowLinks::to('parts.adjust');
+    $editLink = \App\Support\RowLinks::to('parts.edit');
+    $destroyLink = \App\Support\RowLinks::to('parts.destroy');
+    $historyLink = \App\Support\RowLinks::to('parts.movements', 'spare_part_id');
 @endphp
 <x-layouts.app :title="__('SpareParts')">
-    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-        <h2 class="mb-0">{{ __('SpareParts') }}</h2>
-        @if ($canManage)
+    <x-page-header :title="__('SpareParts')" class="flex-wrap gap-2">
+        @if ($canOrder || $canManage)
             <div class="d-flex flex-wrap gap-2">
-                <a class="btn btn-outline-primary" href="{{ route('purchases.create') }}">+ {{ __('NewPurchaseRequest') }}</a>
-                <a class="btn btn-outline-secondary" href="{{ route('parts.movements') }}">{{ __('StockMovements') }}</a>
-                <a class="btn btn-primary" href="{{ route('parts.create') }}">+ {{ __('AddSparePart') }}</a>
+                @if ($canOrder)
+                    <a class="btn btn-outline-primary" href="{{ route('purchases.create') }}">+ {{ __('NewPurchaseRequest') }}</a>
+                    <a class="btn btn-outline-secondary" href="{{ route('parts.movements') }}">{{ __('StockMovements') }}</a>
+                @endif
+                @if ($canManage)
+                    <a class="btn btn-primary" href="{{ route('parts.create') }}">+ {{ __('AddSparePart') }}</a>
+                @endif
             </div>
         @endif
-    </div>
+    </x-page-header>
 
+    <form id="adjustForm" method="post" data-repeat>@csrf</form>
+    <form id="deleteForm" method="post" onsubmit="return confirm(@js(__('AreYouSure')))">@csrf @method('DELETE')</form>
     <div class="table-responsive">
         <table class="table table-hover align-middle">
             <thead>
@@ -21,7 +32,7 @@
             </thead>
             <tbody>
                 @forelse ($parts as $p)
-                    <tr class="{{ $p->isLow() ? 'table-warning' : '' }}">
+                    <tr @class(['table-warning' => $p->isLow()])>
                         <td>
                             {{ $p->name }} <span class="small text-muted">{{ $p->manufacturer }}</span>
                             @if ($p->is_food_grade)
@@ -36,31 +47,28 @@
                                 <span class="badge bg-danger">{{ __('LowStock') }}</span>
                             @endif
                             @if ($canManage)
-                                <form action="{{ route('parts.adjust', $p) }}" method="post" class="d-inline ms-2">
-                                    @csrf
-                                    <button name="delta" value="1" class="btn btn-sm btn-outline-secondary">+1</button>
-                                    <button name="delta" value="-1" class="btn btn-sm btn-outline-secondary">-1</button>
-                                </form>
+                                <span class="ms-2">
+                                    <button form="adjustForm" formaction="{{ $adjust = $adjustLink($p->id) }}" name="delta" value="1" class="btn btn-sm btn-outline-secondary">+1</button>
+                                    <button form="adjustForm" formaction="{{ $adjust }}" name="delta" value="-1" class="btn btn-sm btn-outline-secondary">-1</button>
+                                </span>
                             @endif
                         </td>
                         <td>{{ $p->minimum_quantity }}</td>
                         <td>{{ number_format($p->unit_cost, 2) }}</td>
                         <td class="text-nowrap">
-                            @if ($canManage)
-                                <a class="btn btn-sm btn-outline-info" href="{{ route('parts.movements', ['spare_part_id' => $p->id]) }}">{{ __('PartHistory') }}</a>
-                                <a class="btn btn-sm btn-outline-secondary" href="{{ route('parts.edit', $p) }}">{{ __('Edit') }}</a>
+                            @if ($canOrder)
+                                <a class="btn btn-sm btn-outline-info" href="{{ $historyLink($p->id) }}">{{ __('PartHistory') }}</a>
                             @endif
-                            @if ($user->can('parts.delete'))
-                                <form action="{{ route('parts.destroy', $p) }}" method="post" class="d-inline" onsubmit="return confirm(@js(__('AreYouSure')))">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button class="btn btn-sm btn-outline-danger">{{ __('Delete') }}</button>
-                                </form>
+                            @if ($canManage)
+                                <a class="btn btn-sm btn-outline-secondary" href="{{ $editLink($p->id) }}">{{ __('Edit') }}</a>
+                            @endif
+                            @if ($canDelete)
+                                <button form="deleteForm" formaction="{{ $destroyLink($p->id) }}" class="btn btn-sm btn-outline-danger">{{ __('Delete') }}</button>
                             @endif
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="text-center text-muted">{{ __('NoData') }}</td></tr>
+                    <x-empty-row cols="6" />
                 @endforelse
             </tbody>
         </table>

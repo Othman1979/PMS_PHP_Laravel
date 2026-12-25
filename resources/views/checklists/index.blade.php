@@ -13,40 +13,32 @@
                                 <td>{{ $c->items_count }}</td>
                                 <td class="text-nowrap">
                                     <a class="btn btn-sm btn-outline-primary" href="{{ route('checklists.edit', $c) }}">{{ __('Edit') }}</a>
-                                    <form action="{{ route('checklists.destroy', $c) }}" method="post" class="d-inline" onsubmit="return confirm(@js(__('AreYouSure')))">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button class="btn btn-sm btn-outline-danger">{{ __('Delete') }}</button>
-                                    </form>
+                                    <x-delete-button :action="route('checklists.destroy', $c)" />
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="4" class="text-center text-muted">{{ __('NoData') }}</td></tr>
+                            <x-empty-row cols="4" />
                         @endforelse
                     </tbody>
                 </table>
             </div>
         </div>
         <div class="col-lg-4">
-            <div class="card">
-                <div class="card-header"><strong>{{ __('AddChecklist') }}</strong></div>
+            <x-card :title="__('AddChecklist')">
                 <div class="card-body">
                     <form action="{{ route('checklists.store') }}" method="post">
                         @csrf
-                        <div class="mb-2"><input name="name_en" class="form-control" dir="ltr" placeholder="{{ __('ChecklistNameEn') }}" required maxlength="200"></div>
-                        <div class="mb-2"><input name="name_ar" class="form-control" dir="rtl" placeholder="{{ __('ChecklistNameAr') }}" required maxlength="200"></div>
+                        <div class="mb-2"><input name="name_en" value="{{ old('name_en') }}" class="form-control" dir="ltr" placeholder="{{ __('ChecklistNameEn') }}" required maxlength="200"></div>
+                        <div class="mb-2"><input name="name_ar" value="{{ old('name_ar') }}" class="form-control" dir="rtl" placeholder="{{ __('ChecklistNameAr') }}" required maxlength="200"></div>
                         <div class="mb-3">
                             <select name="category" class="form-select">
-                                <option value="">{{ __('Category') }}</option>
-                                @foreach (\App\Enums\EquipmentCategory::cases() as $cat)
-                                    <option value="{{ $cat->value }}">{{ $cat->label() }}</option>
-                                @endforeach
+                                <x-form.options :options="\App\Enums\EquipmentCategory::cases()" :value="old('category')" :placeholder="__('Category')" />
                             </select>
                         </div>
                         <button class="btn btn-primary">{{ __('Create') }}</button>
                     </form>
                 </div>
-            </div>
+            </x-card>
         </div>
     </div>
 </x-layouts.app>

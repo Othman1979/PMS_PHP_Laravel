@@ -2,35 +2,37 @@
 
 namespace App\Events;
 
-use App\Models\UserNotification;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
-use Illuminate\Queue\SerializesModels;
 
-/** Pushes a new in-app notification to the recipient's open tabs (bell counter + toast). */
 class UserNotified implements ShouldBroadcast, ShouldDispatchAfterCommit, ShouldRescue
 {
-    use Dispatchable, InteractsWithSockets, SerializesModels;
+    use Dispatchable, InteractsWithSockets;
 
-    public function __construct(public UserNotification $notification) {}
+    /** Sent after the response, so nobody waits for the WebSocket server. */
+    public string $connection = 'deferred';
+
+    /** @param  list<int>  $userIds */
+    public function __construct(private array $userIds, private string $title, private string $body, private ?string $url, private ?string $tag) {}
 
     public function broadcastAs(): string
     {
         return 'notification';
     }
 
-    public function broadcastOn(): PrivateChannel
+    /** @return list<PrivateChannel> */
+    public function broadcastOn(): array
     {
-        return new PrivateChannel('user.'.$this->notification->user_id);
+        return array_map(fn (int $id) => new PrivateChannel('user.'.$id), $this->userIds);
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<string, string|null> */
     public function broadcastWith(): array
     {
-        return $this->notification->toLive();
+        return ['title' => $this->title, 'body' => $this->body, 'url' => $this->url, 'tag' => $this->tag];
     }
 }
