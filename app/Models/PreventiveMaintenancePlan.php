@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\PmStrategy;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,6 +24,25 @@ class PreventiveMaintenancePlan extends Model
             'next_due_date' => 'date',
             'is_active' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(fn (self $plan) => $plan->updateEquipmentDate());
+        static::deleted(fn (self $plan) => $plan->updateEquipmentDate());
+    }
+
+    private function updateEquipmentDate(): void
+    {
+        Equipment::query()->whereKey(array_filter([$this->equipment_id, $this->getOriginal('equipment_id')]))->update([
+            'next_maintenance_date' => self::query()->selectRaw('min(next_due_date)')->whereColumn('equipment_id', 'equipment.id')->where('is_active', true),
+        ]);
+    }
+
+    #[Scope]
+    protected function due(Builder $query): void
+    {
+        $query->where('is_active', true)->whereDate('next_due_date', '<=', today());
     }
 
     public function equipment(): BelongsTo

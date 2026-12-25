@@ -8,25 +8,9 @@ use Illuminate\Support\Collection;
 
 class StockReport extends Report
 {
-    public function key(): string
-    {
-        return 'stock';
-    }
+    protected array $filters = ['from', 'to', 'spare_part_id', 'movement_type', 'department_id', 'equipment_id'];
 
-    public function title(): string
-    {
-        return __('Report_Stock');
-    }
-
-    public function filterKeys(): array
-    {
-        return ['from', 'to', 'spare_part_id', 'movement_type', 'department_id', 'equipment_id'];
-    }
-
-    public function defaultGroup(): ?string
-    {
-        return 'type';
-    }
+    protected ?string $group = 'type';
 
     public function columns(): array
     {

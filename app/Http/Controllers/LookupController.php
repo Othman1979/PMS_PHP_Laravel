@@ -2,81 +2,72 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\FaultCause;
+use App\Models\FaultType;
+use App\Models\PostponeReason;
+use App\Models\Priority;
+use App\Models\RepairAction;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
-/**
- * Shared CRUD for the small admin-managed lists under System Settings
- * (fault types, fault causes, priorities). Subclasses name the model and route prefix.
- */
-abstract class LookupController extends Controller
+class LookupController extends Controller
 {
-    /** @var class-string<Model> */
-    protected string $model;
-
-    protected string $routePrefix;
-
-    protected string $titleKey;
+    private const MODELS = [
+        'fault-types' => FaultType::class,
+        'fault-causes' => FaultCause::class,
+        'repair-actions' => RepairAction::class,
+        'postpone-reasons' => PostponeReason::class,
+        'priorities' => Priority::class,
+    ];
 
     public function index(): View
     {
-        return view('settings.lookup-index', [
-            'items' => $this->model::query()->withCount('requests')->ordered()->get(),
-            'prefix' => $this->routePrefix,
-            'titleKey' => $this->titleKey,
-        ]);
+        return $this->view('settings.lookup-index', ['items' => $this->model()::query()->withCount('requests')->ordered()->get()]);
     }
 
     public function create(): View
     {
-        return $this->form($this->newModel());
+        return $this->view('settings.lookup-form', ['item' => $this->blank()]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $this->model::create($this->validated($request, null));
+        $this->model()::create($this->validated($request, null));
 
-        return redirect()->route($this->routePrefix.'.index')->with('ok', 'Saved');
+        return $this->done('ok', 'Saved');
     }
 
     public function edit(int $id): View
     {
-        return $this->form($this->model::query()->findOrFail($id));
+        return $this->view('settings.lookup-form', ['item' => $this->model()::query()->findOrFail($id)]);
     }
 
     public function update(Request $request, int $id): RedirectResponse
     {
-        $item = $this->model::query()->findOrFail($id);
+        $item = $this->model()::query()->findOrFail($id);
         $item->update($this->validated($request, $item));
 
-        return redirect()->route($this->routePrefix.'.index')->with('ok', 'Saved');
+        return $this->done('ok', 'Saved');
     }
 
     public function destroy(int $id): RedirectResponse
     {
-        $item = $this->model::query()->findOrFail($id);
+        $item = $this->model()::query()->findOrFail($id);
         if ($item->requests()->exists()) {
-            return redirect()->route($this->routePrefix.'.index')->with('err', 'Error_LookupInUse');
+            return $this->done('err', 'Error_LookupInUse');
         }
         $item->delete();
 
-        return redirect()->route($this->routePrefix.'.index')->with('ok', 'Deleted');
+        return $this->done('ok', 'Deleted');
     }
 
-    protected function form(Model $item): View
+    protected function blank(): Model
     {
-        return view('settings.lookup-form', [
-            'item' => $item,
-            'prefix' => $this->routePrefix,
-            'titleKey' => $this->titleKey,
-        ]);
-    }
-
-    protected function newModel(): Model
-    {
-        return new $this->model(['is_active' => true]);
+        return new ($this->model())(['is_active' => true]);
     }
 
     /** @return array<string, mixed> */
@@ -87,9 +78,29 @@ abstract class LookupController extends Controller
             'name_ar' => ['required', 'string', 'max:100'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:999'],
         ]);
-        $data['sort_order'] = (int) ($data['sort_order'] ?? 0);
-        $data['is_active'] = $request->boolean('is_active');
 
-        return $data;
+        return [...$data, 'sort_order' => (int) ($data['sort_order'] ?? 0), 'is_active' => $request->boolean('is_active')];
+    }
+
+    private function prefix(): string
+    {
+        return Str::before(Route::currentRouteName(), '.');
+    }
+
+    /** @return class-string<Model> */
+    private function model(): string
+    {
+        return self::MODELS[$this->prefix()];
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function view(string $view, array $data): View
+    {
+        return view($view, [...$data, 'prefix' => $this->prefix(), 'titleKey' => Str::studly($this->prefix())]);
+    }
+
+    private function done(string $flash, string $message): RedirectResponse
+    {
+        return redirect()->route($this->prefix().'.index')->with($flash, $message);
     }
 }

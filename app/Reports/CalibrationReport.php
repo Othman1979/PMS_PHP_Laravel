@@ -7,35 +7,13 @@ use App\Models\EquipmentCalibration;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
-/**
- * Calibration log of every measuring device: history records plus devices that have never been calibrated.
- */
 class CalibrationReport extends Report
 {
-    public function key(): string
-    {
-        return 'calibration';
-    }
+    protected array $filters = ['from', 'to', 'department_id', 'equipment_id'];
 
-    public function title(): string
-    {
-        return __('Report_Calibration');
-    }
+    protected bool $allTime = true;
 
-    public function filterKeys(): array
-    {
-        return ['from', 'to', 'department_id', 'equipment_id'];
-    }
-
-    public function defaultFrom(): null
-    {
-        return null;
-    }
-
-    public function defaultGroup(): ?string
-    {
-        return 'equipment';
-    }
+    protected ?string $group = 'equipment';
 
     public function columns(): array
     {

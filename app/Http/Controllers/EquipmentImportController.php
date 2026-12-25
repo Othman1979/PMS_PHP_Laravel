@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\EquipmentImporter;
+use App\Reports\Export\XlsxExporter;
+use App\Services\Equipment\EquipmentImporter;
+use App\Services\Equipment\ImportTemplate;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -13,16 +16,12 @@ class EquipmentImportController extends Controller
 {
     private const SESSION = 'equipment_import_rows';
 
-    public function __construct(private EquipmentImporter $importer) {}
-
-    public function template(): StreamedResponse
+    public function template(ImportTemplate $template): StreamedResponse
     {
-        $writer = new Xlsx($this->importer->template());
-        $name = 'equipment-import-template-'.app()->getLocale().'.xlsx';
+        $writer = new Xlsx($template->build());
 
-        return response()->streamDownload(fn () => $writer->save('php://output'), $name, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        ]);
+        return response()->streamDownload(fn () => $writer->save('php://output'), 'equipment-import-template-'.app()->getLocale().'.xlsx',
+            ['Content-Type' => XlsxExporter::CONTENT_TYPE]);
     }
 
     public function create(): View
@@ -30,37 +29,40 @@ class EquipmentImportController extends Controller
         return view('equipment.import.create');
     }
 
-    public function preview(Request $request): View|RedirectResponse
+    public function preview(Request $request, EquipmentImporter $importer): View|RedirectResponse
     {
         $request->validate([
             'file' => ['required', 'file', 'extensions:xlsx,xls', 'max:'.config('cmms.upload_max_kb')],
         ], [], ['file' => __('Import_File')]);
 
-        $rows = $this->importer->parse($request->file('file'));
+        $rows = $importer->parse($request->file('file'));
         if ($rows === []) {
             return back()->withErrors(['file' => __('Import_NoRows')]);
         }
-
         $request->session()->put(self::SESSION, $rows);
+        [$valid, $invalid] = collect($rows)->partition(fn (array $row) => $row['errors'] === []);
 
         return view('equipment.import.preview', [
             'rows' => $rows,
-            'valid' => count(array_filter($rows, fn (array $r) => $r['errors'] === [] && ! $r['exists'])),
-            'existing' => count(array_filter($rows, fn (array $r) => $r['errors'] === [] && $r['exists'])),
-            'invalid' => count(array_filter($rows, fn (array $r) => $r['errors'] !== [])),
+            'valid' => $valid->where('exists', false)->count(),
+            'existing' => $valid->where('exists', true)->count(),
+            'invalid' => $invalid->count(),
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, EquipmentImporter $importer): RedirectResponse
     {
         $rows = $request->session()->pull(self::SESSION, []);
         if ($rows === []) {
             return redirect()->route('equipment.import.create')->withErrors(['file' => __('Import_Expired')]);
         }
 
-        $result = $this->importer->import($rows, $request->boolean('update_existing'));
+        try {
+            $done = $importer->import($rows, $request->boolean('update_existing'));
+        } catch (UniqueConstraintViolationException) {
+            return redirect()->route('equipment.import.create')->withErrors(['file' => __('Error_CodeExists')]);
+        }
 
-        return redirect()->route('equipment.index')
-            ->with('ok', __('Import_Done', ['created' => $result['created'], 'updated' => $result['updated']]));
+        return redirect()->route('equipment.index')->with('ok', __('Import_Done', $done));
     }
 }

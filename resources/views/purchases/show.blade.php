@@ -1,12 +1,13 @@
 @php
+    use App\Enums\PurchaseRequestStatus;
     $me = auth()->user();
-    $isPending = $pr->status === \App\Enums\PurchaseRequestStatus::PendingApproval;
+    $isPending = $pr->status === PurchaseRequestStatus::PendingApproval;
 @endphp
 <x-layouts.app :title="$pr->number">
-    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-        <h2 class="h4 mb-0">{{ __('PurchaseRequest') }} {{ $pr->number }} <x-status-badge :status="$pr->status" class="fs-6" /></h2>
+    <x-page-header title-class="h4" class="flex-wrap gap-2">
+        <x-slot:title>{{ __('PurchaseRequest') }} {{ $pr->number }} {{ $pr->status->toBadge('fs-6') }}</x-slot:title>
         <a href="{{ route('purchases.index') }}" class="btn btn-outline-secondary">{{ __('Back') }}</a>
-    </div>
+    </x-page-header>
 
     <div class="row g-4">
         <div class="col-lg-8">
@@ -27,8 +28,7 @@
                 </div>
             </div>
 
-            <div class="card mb-3">
-                <div class="card-header"><strong>{{ __('Items') }}</strong></div>
+            <x-card :title="__('Items')" class="mb-3">
                 <div class="table-responsive">
                     <table class="table mb-0 align-middle">
                         <thead><tr><th>{{ __('PartName') }}</th><th>{{ __('PartNumber') }}</th><th>{{ __('Quantity') }}</th><th>{{ __('EstimatedUnitPrice') }}</th><th>{{ __('TotalCost') }}</th><th>{{ __('Notes') }}</th></tr></thead>
@@ -47,11 +47,10 @@
                         <tfoot><tr><th colspan="4">{{ __('EstimatedTotal') }}</th><th colspan="2">{{ number_format($pr->estimatedTotal(), 2) }}</th></tr></tfoot>
                     </table>
                 </div>
-            </div>
+            </x-card>
 
             @if ($pr->receipts->isNotEmpty())
-                <div class="card mb-3">
-                    <div class="card-header"><strong>{{ __('GoodsReceipts') }}</strong></div>
+                <x-card :title="__('GoodsReceipts')" class="mb-3">
                     <ul class="list-group list-group-flush">
                         @foreach ($pr->receipts as $r)
                             <li class="list-group-item d-flex justify-content-between flex-wrap gap-2">
@@ -62,14 +61,13 @@
                             </li>
                         @endforeach
                     </ul>
-                </div>
+                </x-card>
             @endif
         </div>
 
         <div class="col-lg-4">
-            @if ($me->can('purchases.approve') && $isPending)
-                <div class="card mb-3 border-warning">
-                    <div class="card-header"><strong>{{ __('ManagerDecision') }}</strong></div>
+            @if ($me->can(\App\Enums\Permission::PurchasesApprove) && $isPending)
+                <x-card :title="__('ManagerDecision')" class="mb-3 border-warning">
                     <div class="card-body">
                         <form method="post" action="{{ route('purchases.approve', $pr) }}">
                             @csrf
@@ -80,12 +78,12 @@
                             </div>
                         </form>
                     </div>
-                </div>
+                </x-card>
             @elseif ($isPending)
                 <div class="alert alert-warning">{{ __('AwaitingManagerApproval') }}</div>
             @endif
 
-            @if ($pr->status === \App\Enums\PurchaseRequestStatus::Approved)
+            @if ($pr->status === PurchaseRequestStatus::Approved)
                 <a class="btn btn-primary btn-lg w-100 mb-3" href="{{ route('purchases.receive', $pr) }}">{{ __('EnterGoodsReceipt') }}</a>
             @endif
 

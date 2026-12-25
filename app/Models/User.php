@@ -37,6 +37,16 @@ class User extends Authenticatable implements HasLocalePreference
         ];
     }
 
+    protected static function booted(): void
+    {
+        // A new password also signs the phone app out.
+        static::updating(function (self $user) {
+            if ($user->isDirty('password')) {
+                $user->api_token = null;
+            }
+        });
+    }
+
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
@@ -47,17 +57,11 @@ class User extends Authenticatable implements HasLocalePreference
         return implode(' · ', array_filter([$this->trade?->label(), $this->specialty?->label()]));
     }
 
-    public function pushSubscriptions(): HasMany
-    {
-        return $this->hasMany(PushSubscription::class);
-    }
-
     public function assignedRequests(): HasMany
     {
         return $this->hasMany(MaintenanceRequest::class, 'assigned_technician_id');
     }
 
-    /** Developer accounts stay out of user lists unless the viewer is a developer too. */
     public function scopeVisibleTo(Builder $query, ?User $viewer): Builder
     {
         return $viewer?->isDeveloper() ? $query : $query->where('is_developer', false);
@@ -84,13 +88,17 @@ class User extends Authenticatable implements HasLocalePreference
         return in_array($this->role?->value, self::assignableRoles(), true) && ! $this->is_developer;
     }
 
-    /** Active technicians and admins that can take requests; hidden developer accounts are never offered. */
     public function scopeAssignable(Builder $query): Builder
     {
         return $query->whereIn('role', self::assignableRoles())->where('is_active', true)->where('is_developer', false);
     }
 
-    /** Hidden maintainer account: full admin rights plus the developer-only settings; invisible to other users. */
+    /** @return list<int> */
+    public static function activeIds(Role ...$roles): array
+    {
+        return static::query()->whereIn('role', $roles)->where('is_active', true)->pluck('id')->all();
+    }
+
     public function isDeveloper(): bool
     {
         return (bool) $this->is_developer;
@@ -106,16 +114,15 @@ class User extends Authenticatable implements HasLocalePreference
 
     private ?int $resolvedPermissionsVersion = null;
 
-    /** Union of the permissions granted by every group the user belongs to. @return Collection<int, string> */
+    /** @return Collection<int, string> granted by any of the user's groups */
     public function permissions(): Collection
     {
-        $version = UserGroup::cacheVersion();
-        if ($this->resolvedPermissions === null || $this->resolvedPermissionsVersion !== $version) {
+        if ($this->resolvedPermissions === null || $this->resolvedPermissionsVersion !== UserGroup::$version) {
             $this->resolvedPermissions = UserGroupPermission::query()
                 ->whereIn('user_group_id', $this->groups()->select('user_groups.id'))
                 ->distinct()
                 ->pluck('permission');
-            $this->resolvedPermissionsVersion = $version;
+            $this->resolvedPermissionsVersion = UserGroup::$version;
         }
 
         return $this->resolvedPermissions;
@@ -133,7 +140,6 @@ class User extends Authenticatable implements HasLocalePreference
         $this->resolvedPermissions = null;
     }
 
-    /** Puts a user into the built-in group of their role when no group was chosen explicitly. */
     public function attachDefaultGroup(): void
     {
         $group = UserGroup::defaultFor($this->role);
@@ -143,19 +149,16 @@ class User extends Authenticatable implements HasLocalePreference
         $this->forgetPermissions();
     }
 
-    /** Maintenance staff who triage and assign requests. */
     public function canManage(): bool
     {
         return $this->hasPermission(Permission::RequestsAssign);
     }
 
-    /** Sees every request regardless of department, so subscribes to the staff-wide channel. */
     public function canWatchAllRequests(): bool
     {
         return $this->hasPermission(Permission::RequestsViewAll);
     }
 
-    /** Signs equipment release, commissioning and food-safety decisions. */
     public function canApproveFoodSafety(): bool
     {
         return $this->hasPermission(Permission::RequestsFoodSafety);
@@ -166,25 +169,21 @@ class User extends Authenticatable implements HasLocalePreference
         return $this->role === Role::FoodSafety;
     }
 
-    /** Field technician: only the tasks assigned to them, no menus or browsing. */
     public function isTechnician(): bool
     {
         return $this->role === Role::Technician;
     }
 
-    /** Restaurant staff: only the QR quick-request screen, no menus. */
     public function isEmployee(): bool
     {
         return $this->role === Role::Employee;
     }
 
-    /** Whether the side navigation pane is shown; technicians and employees get a single focused screen. */
     public function hasNavPane(): bool
     {
         return ! $this->isEmployee() && ! $this->isTechnician();
     }
 
-    /** Language the user last chose in the UI; notifications are written in it. */
     public function preferredLocale(): string
     {
         return $this->locale ?: config('app.locale');

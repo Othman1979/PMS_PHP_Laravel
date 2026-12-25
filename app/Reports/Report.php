@@ -4,19 +4,20 @@ namespace App\Reports;
 
 use App\Models\MaintenanceRequest;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use stdClass;
 
-/**
- * A tabular report: a set of columns plus the rows produced for a given filter state.
- */
 abstract class Report
 {
-    abstract public function key(): string;
+    /** @var list<string> query keys of the filters this report uses */
+    protected array $filters = [];
 
-    abstract public function title(): string;
+    protected bool $allTime = false;
 
-    /** @return list<string> filter keys (subset of ReportFilters::KEYS) this report honours */
-    abstract public function filterKeys(): array;
+    protected ?string $group = null;
 
     /** @return list<Column> */
     abstract public function columns(): array;
@@ -24,54 +25,100 @@ abstract class Report
     /** @return Collection<int, array<string, mixed>> */
     abstract public function rows(ReportFilters $filters): Collection;
 
-    /** Lower bound of the date range when the user has not chosen one; null means "all time". */
+    public function key(): string
+    {
+        return Str::kebab($this->name());
+    }
+
+    public function title(): string
+    {
+        return __('Report_'.$this->name());
+    }
+
+    public function fileName(string $extension): string
+    {
+        return $this->key().'-'.now()->format('Ymd-Hi').'.'.$extension;
+    }
+
+    /** @return list<string> */
+    public function filterKeys(): array
+    {
+        return $this->filters;
+    }
+
     public function defaultFrom(): ?CarbonImmutable
     {
-        return CarbonImmutable::today()->subMonth();
+        return $this->allTime ? null : CarbonImmutable::today()->subMonth();
     }
 
-    /** Column key the grid is grouped by when first opened, or null. */
     public function defaultGroup(): ?string
     {
-        return null;
-    }
-
-    public function isSummary(): bool
-    {
-        return false;
+        return $this->group;
     }
 
     /**
-     * Totals row, keyed by column key, for the columns flagged `total`.
-     *
      * @param  Collection<int, array<string, mixed>>  $rows
+     * @param  list<Column>|null  $columns
      * @return array<string, float|int>
      */
-    public function totals(Collection $rows): array
+    public function totals(Collection $rows, ?array $columns = null): array
     {
         $totals = [];
-        foreach ($this->columns() as $column) {
+        foreach ($columns ?? $this->columns() as $column) {
             if ($column->total) {
-                $totals[$column->key] = $column->type === 'int' ? (int) $rows->sum($column->key) : round((float) $rows->sum($column->key), 2);
+                $sum = $rows->sum($column->key);
+                $totals[$column->key] = $column->type === 'int' ? (int) $sum : round((float) $sum, 2);
             }
         }
 
         return $totals;
     }
 
-    protected function cost(MaintenanceRequest $request): float
+    /**
+     * The matching requests as plain rows: building thousands of models, dates above all, takes seconds.
+     *
+     * @return Collection<int, stdClass>
+     */
+    protected function requests(ReportFilters $filters): Collection
     {
-        return (float) $request->cost_labor + (float) $request->cost_parts;
+        return $filters->requests()->toBase()->get(['id', 'status', 'priority_id', 'department_id', 'equipment_id', 'fault_type_id', 'fault_cause_id',
+            'assigned_technician_id', 'is_preventive', 'created_at', 'started_at', 'completed_at', DB::raw('cost_labor + cost_parts as cost')]);
     }
 
-    /** @param Collection<int, MaintenanceRequest> $requests */
-    protected function avgHours(Collection $requests, string $toColumn): ?float
+    /**
+     * Counts and costs per group, computed by the database, in the order the groups first appear.
+     *
+     * @param  Builder<MaintenanceRequest>  $requests
+     * @return Collection<int, stdClass>
+     */
+    protected function sums(Builder $requests, string ...$groupBy): Collection
     {
-        $done = $requests->filter(fn (MaintenanceRequest $r) => $r->{$toColumn} !== null);
-        if ($done->isEmpty()) {
-            return null;
-        }
+        return $requests->toBase()->select($groupBy)->selectRaw('count(*) as requests, count(completed_at) as completed, sum(is_preventive) as preventive,
+            sum(cost_labor) as cost_labor, sum(cost_parts) as cost_parts, sum(cost_labor + cost_parts) as cost, max(created_at) as last_request')
+            ->groupBy($groupBy)->orderByRaw('min(id)')->get();
+    }
 
-        return round((float) $done->avg(fn (MaintenanceRequest $r) => $r->created_at->diffInMinutes($r->{$toColumn}) / 60), 1);
+    /**
+     * Hours from creation to the given moment, for the requests that reached it.
+     *
+     * @param  Collection<int, stdClass>  $requests
+     * @return Collection<int, float>
+     */
+    protected function hours(Collection $requests, string $until): Collection
+    {
+        return $requests->whereNotNull($until)->map(fn (stdClass $r) => (strtotime($r->{$until}) - strtotime($r->created_at)) / 3600);
+    }
+
+    /** @param  Collection<int, stdClass>  $requests */
+    protected function avgHours(Collection $requests, string $until): ?float
+    {
+        $hours = $this->hours($requests, $until);
+
+        return $hours->isEmpty() ? null : round($hours->avg(), 1);
+    }
+
+    private function name(): string
+    {
+        return Str::beforeLast(class_basename($this), 'Report');
     }
 }

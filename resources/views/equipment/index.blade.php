@@ -1,7 +1,6 @@
-@php $canManage = auth()->user()->canManage(); @endphp
+@php $canManage = auth()->user()->can(\App\Enums\Permission::EquipmentManage); @endphp
 <x-layouts.app :title="__('EquipmentRegistry')">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h2 class="mb-0">{{ __('EquipmentRegistry') }}</h2>
+    <x-page-header :title="__('EquipmentRegistry')" class="flex-wrap gap-2">
         @if ($canManage)
             <div class="d-flex flex-wrap gap-2">
                 <div class="dropdown">
@@ -15,44 +14,16 @@
                 <a class="btn btn-primary" href="{{ route('equipment.create') }}">+ {{ __('AddEquipment') }}</a>
             </div>
         @endif
-    </div>
+    </x-page-header>
 
     <form method="get" class="row g-2 mb-3">
         <div class="col-auto"><input type="text" name="q" value="{{ $q }}" class="form-control" placeholder="{{ __('Search') }}"></div>
         @if ($branches->isNotEmpty())
-            <div class="col-auto">
-                <select name="branch_id" class="form-select" aria-label="{{ __('Branch') }}">
-                    <option value="">{{ __('AllBranches') }}</option>
-                    @foreach ($branches as $b)
-                        <option value="{{ $b->id }}" @selected($branchId === $b->id)>{{ $b->localized_name }}</option>
-                    @endforeach
-                </select>
-            </div>
+            <div class="col-auto"><select name="branch_id" class="form-select" aria-label="{{ __('Branch') }}"><x-form.options :options="$branches" :value="$branchId" :placeholder="__('AllBranches')" /></select></div>
         @endif
-        <div class="col-auto">
-            <select name="department_id" class="form-select">
-                <option value="">{{ __('Department') }}</option>
-                @foreach ($departments as $d)
-                    <option value="{{ $d->id }}" @selected($departmentId === $d->id)>{{ $d->localized_name }}</option>
-                @endforeach
-            </select>
-        </div>
-        <div class="col-auto">
-            <select name="category" class="form-select">
-                <option value="">{{ __('Category') }}</option>
-                @foreach (\App\Enums\EquipmentCategory::cases() as $c)
-                    <option value="{{ $c->value }}" @selected($category === $c)>{{ $c->label() }}</option>
-                @endforeach
-            </select>
-        </div>
-        <div class="col-auto">
-            <select name="status" class="form-select">
-                <option value="">{{ __('Status') }}</option>
-                @foreach (\App\Enums\EquipmentStatus::cases() as $s)
-                    <option value="{{ $s->value }}" @selected($status === $s)>{{ $s->label() }}</option>
-                @endforeach
-            </select>
-        </div>
+        <div class="col-auto"><select name="department_id" class="form-select"><x-form.options :options="$departments" :value="$departmentId" :placeholder="__('Department')" /></select></div>
+        <div class="col-auto"><select name="category" class="form-select"><x-form.options :options="\App\Enums\EquipmentCategory::cases()" :value="$category" :placeholder="__('Category')" /></select></div>
+        <div class="col-auto"><select name="status" class="form-select"><x-form.options :options="\App\Enums\EquipmentStatus::cases()" :value="$status" :placeholder="__('Status')" /></select></div>
         <div class="col-auto"><button class="btn btn-outline-secondary">{{ __('Filter') }}</button></div>
     </form>
 
@@ -82,13 +53,13 @@
                             <td class="label-check"><input type="checkbox" class="form-check-input" name="ids[]" value="{{ $e->id }}" form="labelsForm" aria-label="{{ $e->code }}"></td>
                         @endif
                         <td class="text-nowrap"><code>{{ $e->code }}</code>@if ($e->label_printed_at) <span class="badge text-bg-light border" title="{{ __('LabelPrintedOn', ['date' => $e->label_printed_at->format('Y-m-d')]) }}">QR ✓</span>@endif</td>
-                        <td><a href="{{ route('equipment.show', $e) }}">{{ $e->name }}</a></td>
+                        <td><a href="{{ $show = route('equipment.show', $e) }}">{{ $e->name }}</a></td>
                         <td>{{ $e->category->label() }}</td>
                         <td>{{ $e->department?->localized_name }}</td>
                         <td>{{ $e->location }}</td>
                         <td>
-                            <x-status-badge :status="$e->status" />
-                            <x-food-safety-badges :equipment="$e" />
+                            {{ $e->status->toBadge() }}
+                            @if ($e->isFoodSafetyRelevant() || $e->is_measuring_device)<x-food-safety-badges :equipment="$e" />@endif
                         </td>
                         <td>
                             @if ($e->isUnderWarranty())
@@ -101,47 +72,22 @@
                         </td>
                         <td>{{ $e->next_maintenance_date?->format('Y-m-d') }}</td>
                         <td class="text-nowrap">
-                            <a class="btn btn-sm btn-outline-primary" href="{{ route('equipment.show', $e) }}">{{ __('View') }}</a>
+                            <a class="btn btn-sm btn-outline-primary" href="{{ $show }}">{{ __('View') }}</a>
                             @if ($canManage)
                                 <a class="btn btn-sm btn-outline-secondary" href="{{ route('equipment.edit', $e) }}">{{ __('Edit') }}</a>
                             @endif
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $canManage ? 10 : 9 }}" class="text-center text-muted">{{ __('NoData') }}</td></tr>
+                    <x-empty-row :cols="$canManage ? 10 : 9" />
                 @endforelse
             </tbody>
         </table>
     </div>
 
     @if ($canManage)
-        <script>
-            (function () {
-                var form = document.getElementById('labelsForm');
-                var all = document.querySelector('[data-select-all]');
-                var boxes = Array.prototype.slice.call(document.querySelectorAll('input[name="ids[]"]'));
-                var count = form.querySelector('[data-selected-count]');
-
-                function refresh() {
-                    var n = boxes.filter(function (b) { return b.checked; }).length;
-                    count.textContent = n;
-                    form.hidden = n === 0;
-                    all.checked = n > 0 && n === boxes.length;
-                    all.indeterminate = n > 0 && n < boxes.length;
-                    boxes.forEach(function (b) { b.closest('tr').classList.toggle('table-active', b.checked); });
-                }
-
-                all.addEventListener('change', function () {
-                    boxes.forEach(function (b) { b.checked = all.checked; });
-                    refresh();
-                });
-                boxes.forEach(function (b) { b.addEventListener('change', refresh); });
-                form.querySelector('[data-clear-selection]').addEventListener('click', function () {
-                    boxes.forEach(function (b) { b.checked = false; });
-                    refresh();
-                });
-                refresh();
-            })();
-        </script>
+        <x-slot:scripts>
+            <x-script src="js/pages/equipment-list.js" />
+        </x-slot:scripts>
     @endif
 </x-layouts.app>

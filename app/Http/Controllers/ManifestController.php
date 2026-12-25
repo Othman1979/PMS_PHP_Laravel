@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Support\Branding;
 use Illuminate\Http\JsonResponse;
 
-/** PWA manifest built at runtime so the installed app carries the configured restaurant name. */
+/** Built at runtime so the installed app carries the configured restaurant name, in the visitor's language. */
 class ManifestController extends Controller
 {
     public function __invoke(): JsonResponse
@@ -31,6 +31,6 @@ class ManifestController extends Controller
                 ['src' => '/icons/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
                 ['src' => '/icons/icon-maskable-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
             ],
-        ], 200, ['Content-Type' => 'application/manifest+json', 'Cache-Control' => 'public, max-age=300'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        ], 200, ['Content-Type' => 'application/manifest+json', 'Cache-Control' => 'private, max-age=300'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 }

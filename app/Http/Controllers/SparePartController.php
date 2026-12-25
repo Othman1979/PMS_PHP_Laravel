@@ -10,9 +10,11 @@ use App\Models\RequestPartUsed;
 use App\Models\SparePart;
 use App\Models\StockMovement;
 use App\Services\FileUploadService;
-use Carbon\CarbonImmutable;
+use App\Services\Stock\StockLedger;
+use App\Support\Input;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
@@ -32,11 +34,11 @@ class SparePartController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        DB::transaction(function () use ($request) {
-            $part = SparePart::create([...$this->validated($request), ...$this->certificate($request)]);
-            if ($part->quantity !== 0) {
-                $this->logAdjustment($part, $part->quantity, $request->user()->id, 'OpeningBalance');
-            }
+        $data = $this->validated($request);
+
+        DB::transaction(function () use ($request, $data) {
+            $part = SparePart::create([...$data, 'quantity' => 0]);
+            $this->move($request, $part, (int) $data['quantity'], ['note' => 'OpeningBalance']);
         });
 
         return redirect()->route('parts.index')->with('ok', __('Saved'));
@@ -47,14 +49,16 @@ class SparePartController extends Controller
         return view('parts.form', ['part' => $part]);
     }
 
+    /** Applies only the difference the user typed, so stock used while the form was open is not put back. */
     public function update(Request $request, SparePart $part): RedirectResponse
     {
-        DB::transaction(function () use ($request, $part) {
-            $previous = $part->quantity;
-            $part->update([...$this->validated($request), ...$this->certificate($request)]);
-            if ($part->quantity !== $previous) {
-                $this->logAdjustment($part, $part->quantity - $previous, $request->user()->id);
-            }
+        $data = $this->validated($request);
+
+        DB::transaction(function () use ($request, $part, $data) {
+            $part = StockLedger::lock($part->id);
+            $change = $data['quantity'] - ($data['quantity_shown'] ?? $part->quantity);
+            $part->update(Arr::except($data, ['quantity', 'quantity_shown']));
+            $this->move($request, $part, $change);
         });
 
         return redirect()->route('parts.index')->with('ok', __('Saved'));
@@ -65,13 +69,10 @@ class SparePartController extends Controller
         $delta = (int) $request->validate(['delta' => ['required', 'integer', 'between:-1000,1000']])['delta'];
 
         DB::transaction(function () use ($request, $part, $delta) {
-            $part = SparePart::query()->lockForUpdate()->findOrFail($part->id);
-            $newQty = max(0, $part->quantity + $delta);
-            if ($newQty !== $part->quantity) {
-                $change = $newQty - $part->quantity;
-                $part->update(['quantity' => $newQty]);
-                $this->logAdjustment($part, $change, $request->user()->id);
-                ActivityLog::record('stock_adjusted', $part, $part->name.': '.($change > 0 ? '+' : '').$change.' → '.$newQty);
+            $part = StockLedger::lock($part->id);
+            $movement = $this->move($request, $part, $delta);
+            if ($movement !== null) {
+                ActivityLog::record('stock_adjusted', $part, sprintf('%s: %+d → %d', $part->name, $movement->quantity, $part->quantity));
             }
         });
 
@@ -94,17 +95,16 @@ class SparePartController extends Controller
 
     public function movements(Request $request): View
     {
-        $partId = $request->integer('spare_part_id') ?: null;
-        $type = StockMovementType::tryFrom((string) $request->query('type'));
-        $from = $this->date($request->query('from'));
-        $to = $this->date($request->query('to'));
+        $partId = Input::id($request, 'spare_part_id');
+        $type = StockMovementType::tryFrom(Input::text($request, 'type'));
+        $from = Input::date($request, 'from');
+        $to = Input::date($request, 'to');
 
         $query = StockMovement::query()
             ->when($partId, fn ($q) => $q->where('spare_part_id', $partId))
             ->when($type, fn ($q) => $q->where('type', $type))
-            ->when($from, fn ($q) => $q->where('date', '>=', $from->startOfDay()))
-            ->when($to, fn ($q) => $q->where('date', '<', $to->addDay()->startOfDay()));
-
+            ->when($from, fn ($q) => $q->where('date', '>=', $from))
+            ->when($to, fn ($q) => $q->where('date', '<', $to->addDay()));
         $totals = (clone $query)->selectRaw('type, SUM(ABS(quantity) * unit_cost) as value')->groupBy('type')->pluck('value', 'type');
 
         return view('parts.movements', [
@@ -121,54 +121,38 @@ class SparePartController extends Controller
         ]);
     }
 
-    private function date(mixed $value): ?CarbonImmutable
+    /**
+     * Stock never goes below zero, so a larger decrease takes only what is left.
+     *
+     * @param  array<string, mixed>  $details
+     */
+    private function move(Request $request, SparePart $part, int $change, array $details = []): ?StockMovement
     {
-        if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
-            return null;
-        }
+        $change = max($change, -$part->quantity);
 
-        return CarbonImmutable::createFromFormat('Y-m-d', $value);
+        return $change === 0 ? null : StockLedger::move($part, $change, StockMovementType::Adjustment, $request->user()->id, $details);
     }
 
     /** @return array<string, mixed> */
     private function validated(Request $request): array
     {
-        return collect($request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:200'],
             'part_number' => ['nullable', 'string', 'max:100'],
             'manufacturer' => ['nullable', 'string', 'max:200'],
             'unit' => ['nullable', 'string', 'max:30'],
             'quantity' => ['required', 'integer', 'min:0'],
+            'quantity_shown' => ['nullable', 'integer'],
             'minimum_quantity' => ['required', 'integer', 'min:0'],
             'unit_cost' => ['required', 'numeric', 'min:0'],
-            'is_food_grade' => ['nullable', 'boolean'],
             'food_grade_certificate' => ['nullable', ...FileUploadService::rules()],
-        ], [], ['food_grade_certificate' => __('FoodGradeCertificate')]))->except(['is_food_grade', 'food_grade_certificate'])->all();
-    }
+        ], [], ['food_grade_certificate' => __('FoodGradeCertificate')]);
+        $certificateUrl = $this->files->url($request->file('food_grade_certificate'), 'food-grade');
 
-    /** @return array<string, mixed> */
-    private function certificate(Request $request): array
-    {
-        $data = ['is_food_grade' => $request->boolean('is_food_grade')];
-        $url = $this->files->save($request->file('food_grade_certificate'), 'food-grade')['url'] ?? null;
-        if ($url !== null) {
-            $data['food_grade_certificate_url'] = $url;
-        }
-
-        return $data;
-    }
-
-    private function logAdjustment(SparePart $part, int $delta, int $userId, ?string $note = null): void
-    {
-        StockMovement::create([
-            'spare_part_id' => $part->id,
-            'date' => now(),
-            'type' => StockMovementType::Adjustment,
-            'quantity' => $delta,
-            'balance_after' => $part->quantity,
-            'unit_cost' => $part->unit_cost,
-            'user_id' => $userId,
-            'note' => $note,
-        ]);
+        return [
+            ...Arr::except($data, 'food_grade_certificate'),
+            'is_food_grade' => $request->boolean('is_food_grade'),
+            ...($certificateUrl === null ? [] : ['food_grade_certificate_url' => $certificateUrl]),
+        ];
     }
 }

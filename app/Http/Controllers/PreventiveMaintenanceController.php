@@ -6,7 +6,7 @@ use App\Enums\PmStrategy;
 use App\Models\Checklist;
 use App\Models\Equipment;
 use App\Models\PreventiveMaintenancePlan;
-use App\Services\PmGenerator;
+use App\Services\Maintenance\PmGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -14,8 +14,6 @@ use Illuminate\View\View;
 
 class PreventiveMaintenanceController extends Controller
 {
-    public function __construct(private PmGenerator $generator) {}
-
     public function index(): View
     {
         return view('pm.index', [
@@ -32,10 +30,9 @@ class PreventiveMaintenanceController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $plan = PreventiveMaintenancePlan::create($this->validated($request));
-        $this->generator->syncEquipmentNextDate($plan->equipment_id);
+        PreventiveMaintenancePlan::create($this->validated($request));
 
-        return redirect()->route('pm.index')->with('ok', __('Saved'));
+        return $this->done('Saved');
     }
 
     public function edit(PreventiveMaintenancePlan $plan): View
@@ -45,37 +42,33 @@ class PreventiveMaintenanceController extends Controller
 
     public function update(Request $request, PreventiveMaintenancePlan $plan): RedirectResponse
     {
-        $oldEquipment = $plan->equipment_id;
         $plan->update($this->validated($request));
-        $this->generator->syncEquipmentNextDate($plan->equipment_id);
-        if ($oldEquipment !== $plan->equipment_id) {
-            $this->generator->syncEquipmentNextDate($oldEquipment);
-        }
 
-        return redirect()->route('pm.index')->with('ok', __('Saved'));
+        return $this->done('Saved');
     }
 
     public function destroy(PreventiveMaintenancePlan $plan): RedirectResponse
     {
         $plan->delete();
-        $this->generator->syncEquipmentNextDate($plan->equipment_id);
 
-        return redirect()->route('pm.index')->with('ok', __('Deleted'));
+        return $this->done('Deleted');
     }
 
     public function markDone(PreventiveMaintenancePlan $plan): RedirectResponse
     {
         $plan->update(['last_executed_date' => today(), 'next_due_date' => today()->addDays($plan->frequency_days)]);
-        $this->generator->syncEquipmentNextDate($plan->equipment_id);
 
-        return redirect()->route('pm.index')->with('ok', __('Saved'));
+        return $this->done('Saved');
     }
 
-    public function generate(): RedirectResponse
+    public function generate(PmGenerator $generator): RedirectResponse
     {
-        $count = $this->generator->generateDue();
+        return $this->done(str_replace('{0}', (string) $generator->generateDue(), __('PmGenerated')));
+    }
 
-        return redirect()->route('pm.index')->with('ok', str_replace('{0}', (string) $count, __('PmGenerated')));
+    private function done(string $message): RedirectResponse
+    {
+        return redirect()->route('pm.index')->with('ok', __($message));
     }
 
     private function form(PreventiveMaintenancePlan $plan): View

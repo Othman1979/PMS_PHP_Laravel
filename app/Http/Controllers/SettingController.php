@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\Setting;
 use App\Models\User;
-use App\Services\DatabaseBackup;
-use App\Services\DataReset;
+use App\Services\System\DatabaseBackup;
+use App\Services\System\DataReset;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -59,7 +59,6 @@ class SettingController extends Controller
         return redirect()->route('settings.index')->with('ok', __('SettingsSaved'));
     }
 
-    /** Assignable users, plus the chosen technician or admin while inactive, so saving other settings keeps them. */
     private function autoAssignCandidates(): Builder
     {
         $chosenId = (int) Setting::get(Setting::AUTO_ASSIGN_TECHNICIAN);
@@ -86,7 +85,7 @@ class SettingController extends Controller
         $request->validateWithBag('reset', ['password' => ['required', 'current_password']]);
 
         $deleted = $reset->run();
-        ActivityLog::record('data_reset', null, 'rows='.array_sum($deleted));
+        ActivityLog::record('data_reset', null, 'rows='.$deleted);
 
         return redirect()->route('settings.index')->with('ok', __('DataResetDone'));
     }
@@ -109,7 +108,7 @@ class SettingController extends Controller
 
         return view('settings.activity', [
             'logs' => $logs,
-            'users' => User::query()->orderBy('full_name')->get(['id', 'full_name']),
+            'users' => User::query()->visibleTo($request->user())->orderBy('full_name')->get(['id', 'full_name']),
             'actions' => ActivityLog::ACTIONS,
             'filters' => $filters,
         ]);

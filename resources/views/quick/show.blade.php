@@ -8,7 +8,7 @@
             <img src="{{ $equipment->photo_url }}" alt="" class="quick-equip-photo">
         @else
             <span class="quick-equip-icon">
-                <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M4 10h16M8 5v2M8 13v3"/></svg>
+                <x-icon size="30"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M4 10h16M8 5v2M8 13v3"/></x-icon>
             </span>
         @endif
         <div class="flex-grow-1 min-w-0">
@@ -30,16 +30,12 @@
             @foreach ($openRequests as $r)
                 <div>
                     <a href="{{ route('requests.show', $r) }}" class="fw-bold">{{ $r->request_number }}</a>
-                    — <x-status-badge :status="$r->status" />
+                    — {{ $r->status->toBadge() }}
                     @if ($r->assignedTechnician)<span class="small">({{ $r->assignedTechnician->full_name }})</span>@endif
                 </div>
             @endforeach
             <div class="small mt-1">{{ __('Quick_OpenRequestHint') }}</div>
         </div>
-    @endif
-
-    @if ($errors->any())
-        <div class="alert alert-danger fw-bold">{{ $errors->first() }}</div>
     @endif
 
     <form method="post" action="{{ route('quick.store', $equipment->code) }}" enctype="multipart/form-data" id="quickForm">
@@ -110,7 +106,7 @@
                 <input name="photo" type="file" accept="image/*" capture="environment" class="d-none" id="photoInput">
                 <img id="photoPreview" alt="" class="d-none">
                 <span id="photoText">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                    <x-icon size="26"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></x-icon>
                     {{ __('Quick_TakePhoto') }}
                 </span>
             </label>
@@ -135,13 +131,11 @@
                         }
                     });
                 });
-                const input = document.getElementById('photoInput');
                 const preview = document.getElementById('photoPreview');
-                input.addEventListener('change', () => {
-                    const f = input.files && input.files[0];
-                    if (!f) { preview.classList.add('d-none'); return; }
-                    preview.src = URL.createObjectURL(f);
-                    preview.classList.remove('d-none');
+                document.getElementById('photoInput').addEventListener('change', e => {
+                    const photo = e.target.files[0];
+                    if (photo) preview.src = URL.createObjectURL(photo);
+                    preview.classList.toggle('d-none', !photo);
                 });
                 const hasOpen = @js($openRequests->isNotEmpty());
                 document.getElementById('quickForm').addEventListener('submit', e => {

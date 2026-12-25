@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\UserGroup;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -31,8 +32,7 @@ class UserController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request, null);
-        $groups = $data['groups'] ?? [];
-        unset($data['groups']);
+        $groups = Arr::pull($data, 'groups', []) ?? [];
         $user = User::create($data);
         $groups === [] ? $user->attachDefaultGroup() : $user->groups()->sync($groups);
         ActivityLog::record('user_created', $user, $user->username.' ('.$user->role->value.') '.__('Groups').': '.$this->groupNames($user));
@@ -54,13 +54,7 @@ class UserController extends Controller
         if (blank($data['password'] ?? null)) {
             unset($data['password']);
         }
-        if ($user->is($request->user())) {
-            $data['role'] = Role::Admin;
-            $data['is_active'] = true;
-        }
-
-        $groups = $data['groups'] ?? [];
-        unset($data['groups']);
+        $groups = Arr::pull($data, 'groups', []) ?? [];
         $user->update($data);
         if ($user->is($request->user()) && $groups === []) {
             $groups = $user->groups()->pluck('user_groups.id')->all();
@@ -73,7 +67,6 @@ class UserController extends Controller
         return redirect()->route('users.index')->with('ok', 'Saved');
     }
 
-    /** Developer accounts are hidden from regular admins as if they did not exist. */
     private function ensureVisible(Request $request, User $user): void
     {
         abort_if($user->isDeveloper() && ! $request->user()->isDeveloper(), 404);
@@ -88,7 +81,7 @@ class UserController extends Controller
     {
         return view('users.form', [
             'user' => $user,
-            'departments' => Department::active()->ordered()->get(),
+            'departments' => Department::active()->orWhereKey($user->department_id)->ordered()->get(),
             'groups' => UserGroup::query()->with('permissions')->orderBy('id')->get(),
             'selectedGroups' => old('groups', $user->exists ? $user->groups()->pluck('user_groups.id')->all() : []),
         ]);
@@ -110,8 +103,11 @@ class UserController extends Controller
             'groups' => ['nullable', 'array'],
             'groups.*' => ['integer', Rule::exists('user_groups', 'id')],
         ]);
-        $data['username'] = trim($data['username']);
         $data['is_active'] = $request->boolean('is_active');
+        if ($user?->is($request->user())) {
+            $data['role'] = $user->role->value;
+            $data['is_active'] = true;
+        }
         if ($data['role'] !== Role::Technician->value) {
             $data['specialty'] = null;
             $data['trade'] = null;

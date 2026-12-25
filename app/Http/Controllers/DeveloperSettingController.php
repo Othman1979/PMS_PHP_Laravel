@@ -12,7 +12,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\View\View;
 
-/** Branding and deployment settings; reachable only by developer accounts (see EnsureUserIsDeveloper). */
 class DeveloperSettingController extends Controller
 {
     public function index(): View
@@ -38,10 +37,9 @@ class DeveloperSettingController extends Controller
             'remove_logo' => ['nullable', 'boolean'],
         ]);
 
-        Setting::set(Setting::COMPANY_NAME_AR, $this->clean($data['company_name_ar'] ?? null));
-        Setting::set(Setting::COMPANY_NAME_EN, $this->clean($data['company_name_en'] ?? null));
-        Setting::set(Setting::COMPANY_ADDRESS, $this->clean($data['company_address'] ?? null));
-        Setting::set(Setting::COMPANY_PHONE, $this->clean($data['company_phone'] ?? null));
+        foreach ([Setting::COMPANY_NAME_AR, Setting::COMPANY_NAME_EN, Setting::COMPANY_ADDRESS, Setting::COMPANY_PHONE] as $key) {
+            Setting::set($key, $data[$key] ?? null);
+        }
 
         $current = Setting::get(Setting::COMPANY_LOGO);
         if ($request->boolean('remove_logo') || $request->hasFile('logo')) {
@@ -49,23 +47,16 @@ class DeveloperSettingController extends Controller
             Setting::set(Setting::COMPANY_LOGO, null);
         }
         if ($request->hasFile('logo')) {
-            $saved = $uploads->save($request->file('logo'), 'branding');
-            if ($saved === null) {
+            $url = $uploads->url($request->file('logo'), 'branding');
+            if ($url === null) {
                 return back()->withInput()->withErrors(['logo' => __('UploadRejected')]);
             }
-            Setting::set(Setting::COMPANY_LOGO, $saved['url']);
+            Setting::set(Setting::COMPANY_LOGO, $url);
         }
 
         ActivityLog::record('branding_updated', null, sprintf('ar=%s en=%s', $data['company_name_ar'] ?? '', $data['company_name_en'] ?? ''));
 
         return redirect()->route('developer.settings.index')->with('ok', __('SettingsSaved'));
-    }
-
-    private function clean(?string $value): ?string
-    {
-        $value = trim((string) $value);
-
-        return $value === '' ? null : $value;
     }
 
     private function deleteLogo(?string $url): void

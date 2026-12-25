@@ -25,12 +25,18 @@ class FileUploadService
             return null;
         }
 
+        $original = $file->getClientOriginalName();
         $folder = trim($folder, '/');
         $name = Str::uuid()->toString().'.'.$ext;
         File::ensureDirectoryExists(public_path('uploads/'.$folder));
         $file->move(public_path('uploads/'.$folder), $name);
 
-        return ['url' => '/uploads/'.$folder.'/'.$name, 'name' => mb_substr($file->getClientOriginalName(), 0, 255)];
+        return ['url' => '/uploads/'.$folder.'/'.$name, 'name' => mb_strlen($original) > 200 ? mb_substr($original, 0, 199 - strlen($ext)).'.'.$ext : $original];
+    }
+
+    public function url(?UploadedFile $file, string $folder): ?string
+    {
+        return $this->save($file, $folder)['url'] ?? null;
     }
 
     /** @return list<string> validation rules shared by every upload field (spread into the field's rule array) */

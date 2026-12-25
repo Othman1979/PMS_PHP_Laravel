@@ -5,86 +5,33 @@
             <form method="post" action="{{ route('requests.update', $mr) }}">
                 @csrf @method('put')
                 <input type="hidden" name="loaded_at" value="{{ old('loaded_at', $mr->updated_at?->format('Y-m-d H:i:s')) }}">
-                @error('loaded_at')<div class="alert alert-warning">{{ $message }}</div>@enderror
-                <div class="mb-3">
-                    <label class="form-label" for="status">{{ __('Status') }}</label>
-                    <select id="status" name="status" class="form-select" required>
-                        @foreach ($statuses as $s)
-                            <option value="{{ $s->value }}" @selected(old('status', $mr->status->value) === $s->value)>{{ $s->label() }}</option>
-                        @endforeach
-                    </select>
-                    <div class="form-text">{{ __('EditRequest_StatusHint') }}</div>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="department_id">{{ __('Department') }}</label>
-                    <select id="department_id" name="department_id" class="form-select" required>
-                        @foreach ($departments as $d)
-                            <option value="{{ $d->id }}" @selected((int) old('department_id', $mr->department_id) === $d->id)>{{ $d->localized_name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="equipment_id">{{ __('Equipment') }} {{ __('Optional') }}</label>
-                    <select id="equipment_id" name="equipment_id" class="form-select">
-                        <option value="">{{ __('OtherNoEquipment') }}</option>
-                        @foreach ($equipment as $e)
-                            <option value="{{ $e->id }}" data-department="{{ $e->department_id }}" @selected((int) old('equipment_id', $mr->equipment_id) === $e->id)>{{ $e->code }} - {{ $e->name }}{{ $e->department ? ' · '.$e->department->localized_name : '' }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="mb-3 form-check form-switch">
-                    <input class="form-check-input" type="checkbox" name="food_safety_impact" value="1" id="food_safety_impact" @checked(old('food_safety_impact', $mr->food_safety_impact))>
-                    <label class="form-check-label fw-semibold" for="food_safety_impact">{{ __('FoodSafetyImpactQuestion') }}</label>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="location">{{ __('FaultLocation') }} — {{ __('GeneralFault') }}</label>
-                    <input class="form-control" id="location" name="location" value="{{ old('location', $mr->location) }}" maxlength="255">
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="description">{{ __('Description') }}</label>
-                    <textarea id="description" name="description" class="form-control" rows="4" required maxlength="2000">{{ old('description', $mr->description) }}</textarea>
-                </div>
+                <x-form.select name="status" :label="__('Status')" :value="$mr->status" :options="$statuses" :hint="__('EditRequest_StatusHint')" required />
+                <x-form.select name="department_id" :label="__('Department')" :value="$mr->department_id" :options="$departments" required />
+                <x-form.select name="equipment_id" :label="__('Equipment').' '.__('Optional')">
+                    @include('requests.partials.equipment-options', ['selectedEquipment' => $mr->equipment_id])
+                </x-form.select>
+                <x-form.check name="food_safety_impact" :label="__('FoodSafetyImpactQuestion')" label-class="fw-semibold" :checked="$mr->food_safety_impact" />
+                <x-form.input name="location" :label="__('FaultLocation').' — '.__('GeneralFault')" :value="$mr->location" maxlength="255" />
+                <x-form.textarea name="description" :label="__('Description')" :value="$mr->description" rows="4" required maxlength="2000" />
                 <div class="row">
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label" for="priority_id">{{ __('Priority') }}</label>
-                        <select id="priority_id" name="priority_id" class="form-select" required>
-                            @foreach ($priorities as $p)
-                                <option value="{{ $p->id }}" @selected((int) old('priority_id', $mr->priority_id) === $p->id)>{{ $p->label() }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+                    <x-form.select name="priority_id" :label="__('Priority')" :value="$mr->priority_id" :options="$priorities" :text="fn ($p) => $p->label()" wrap="col-md-6 mb-3" required />
                     @foreach ([
                         'fault_type_id' => ['FaultType', $faultTypes],
                         'fault_cause_id' => ['FaultCause', $faultCauses],
                         'repair_action_id' => ['RepairAction', $repairActions],
                         'postpone_reason_id' => ['PostponeReason', $postponeReasons],
                     ] as $field => [$label, $options])
-                        <div class="col-md-6 mb-3">
-                            <label class="form-label" for="{{ $field }}">{{ __($label) }} {{ __('Optional') }}</label>
-                            <select id="{{ $field }}" name="{{ $field }}" class="form-select">
-                                <option value="">—</option>
-                                @foreach ($options as $o)
-                                    <option value="{{ $o->id }}" @selected((int) old($field, $mr->{$field}) === $o->id)>{{ $o->localized_name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
+                        <x-form.select :name="$field" :label="__($label).' '.__('Optional')" :value="$mr->{$field}" :$options placeholder="—" wrap="col-md-6 mb-3" />
                     @endforeach
                 </div>
-                <div class="mb-3">
-                    <label class="form-label" for="resolution_notes">{{ __('ResolutionNotes') }} {{ __('Optional') }}</label>
-                    <textarea id="resolution_notes" name="resolution_notes" class="form-control" rows="3" maxlength="2000">{{ old('resolution_notes', $mr->resolution_notes) }}</textarea>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="technician_notes">{{ __('TechnicianNotes') }} {{ __('Optional') }}</label>
-                    <textarea id="technician_notes" name="technician_notes" class="form-control" rows="3" maxlength="2000">{{ old('technician_notes', $mr->technician_notes) }}</textarea>
-                </div>
-                <button type="submit" class="btn btn-primary">{{ __('Save') }}</button>
-                <a href="{{ route('requests.show', $mr) }}" class="btn btn-outline-secondary">{{ __('Cancel') }}</a>
+                <x-form.textarea name="resolution_notes" :label="__('ResolutionNotes').' '.__('Optional')" :value="$mr->resolution_notes" maxlength="2000" />
+                <x-form.textarea name="technician_notes" :label="__('TechnicianNotes').' '.__('Optional')" :value="$mr->technician_notes" maxlength="2000" />
+                <x-form.actions :cancel="route('requests.show', $mr)" />
             </form>
         </div>
     </div>
 
     <x-slot:scripts>
-        @include('requests.partials.equipment-filter-script')
+        <x-script src="js/pages/request-equipment.js" />
     </x-slot:scripts>
 </x-layouts.app>

@@ -2,25 +2,13 @@
 
 namespace App\Reports;
 
-use App\Models\MaintenanceRequest;
+use App\Models\Department;
 use Illuminate\Support\Collection;
+use stdClass;
 
 class CostsReport extends Report
 {
-    public function key(): string
-    {
-        return 'costs';
-    }
-
-    public function title(): string
-    {
-        return __('Report_Costs');
-    }
-
-    public function filterKeys(): array
-    {
-        return ['from', 'to', 'department_id', 'technician_id', 'fault_type_id', 'state'];
-    }
+    protected array $filters = ['from', 'to', 'department_id', 'technician_id', 'fault_type_id', 'state'];
 
     public function columns(): array
     {
@@ -39,27 +27,20 @@ class CostsReport extends Report
 
     public function rows(ReportFilters $filters): Collection
     {
-        $requests = $filters->requests()->with('department')->get();
-        $grandTotal = $requests->sum(fn (MaintenanceRequest $r) => $this->cost($r));
+        $departments = Department::all()->keyBy('id');
+        $sums = $this->sums($filters->requests(), 'department_id');
+        $total = $sums->sum('cost');
 
-        return $requests
-            ->groupBy(fn (MaintenanceRequest $r) => $r->department_id ?? 0)
-            ->map(function (Collection $group) use ($grandTotal) {
-                $cost = $group->sum(fn (MaintenanceRequest $r) => $this->cost($r));
-
-                return [
-                    'department' => $group->first()->department?->localized_name ?? '-',
-                    'requests' => $group->count(),
-                    'completed' => $group->filter(fn (MaintenanceRequest $r) => $r->completed_at !== null)->count(),
-                    'preventive' => $group->filter(fn (MaintenanceRequest $r) => $r->is_preventive)->count(),
-                    'cost_labor' => round($group->sum(fn (MaintenanceRequest $r) => (float) $r->cost_labor), 2),
-                    'cost_parts' => round($group->sum(fn (MaintenanceRequest $r) => (float) $r->cost_parts), 2),
-                    'cost' => round($cost, 2),
-                    'avg_cost' => round($cost / $group->count(), 2),
-                    'share' => $grandTotal > 0 ? round($cost / $grandTotal * 100, 1) : 0,
-                ];
-            })
-            ->sortByDesc('cost')
-            ->values();
+        return $sums->map(fn (stdClass $sum) => [
+            'department' => $departments->get($sum->department_id)?->localized_name ?? '-',
+            'requests' => (int) $sum->requests,
+            'completed' => (int) $sum->completed,
+            'preventive' => (int) $sum->preventive,
+            'cost_labor' => round((float) $sum->cost_labor, 2),
+            'cost_parts' => round((float) $sum->cost_parts, 2),
+            'cost' => round((float) $sum->cost, 2),
+            'avg_cost' => round($sum->cost / $sum->requests, 2),
+            'share' => $total > 0 ? round($sum->cost / $total * 100, 1) : 0,
+        ])->sortByDesc('cost')->values();
     }
 }

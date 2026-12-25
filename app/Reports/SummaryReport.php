@@ -3,34 +3,17 @@
 namespace App\Reports;
 
 use App\Enums\RequestStatus;
-use App\Models\MaintenanceRequest;
+use App\Models\Department;
+use App\Models\Equipment;
+use App\Models\FaultCause;
+use App\Models\FaultType;
+use App\Models\Priority;
 use Illuminate\Support\Collection;
+use stdClass;
 
-/**
- * Statistical overview: headline figures plus small breakdown tables. Rendered with
- * its own view instead of the grid; exports produce one sheet/table per section.
- */
 class SummaryReport extends Report
 {
-    public function key(): string
-    {
-        return 'summary';
-    }
-
-    public function title(): string
-    {
-        return __('Report_Summary');
-    }
-
-    public function filterKeys(): array
-    {
-        return ['from', 'to', 'department_id', 'equipment_id', 'technician_id', 'fault_type_id', 'fault_cause_id', 'state'];
-    }
-
-    public function isSummary(): bool
-    {
-        return true;
-    }
+    protected array $filters = ['from', 'to', 'department_id', 'equipment_id', 'technician_id', 'fault_type_id', 'fault_cause_id', 'state'];
 
     public function columns(): array
     {
@@ -39,7 +22,7 @@ class SummaryReport extends Report
 
     public function rows(ReportFilters $filters): Collection
     {
-        return collect($this->build($filters)['cards'])->map(fn (array $c) => ['label' => $c['label'], 'value' => $c['value']]);
+        return collect($this->build($filters)['cards']);
     }
 
     /**
@@ -50,59 +33,87 @@ class SummaryReport extends Report
      */
     public function build(ReportFilters $filters): array
     {
-        $closed = RequestStatus::closed();
-        $requests = $filters->requests()->with(['department', 'equipment.department', 'assignedTechnician', 'priority', 'faultType', 'faultCause'])->get();
-        $isClosed = fn (MaintenanceRequest $r) => in_array($r->status, $closed, true);
-        $completed = $requests->filter(fn (MaintenanceRequest $r) => $r->completed_at !== null);
-        $corrective = $requests->reject(fn (MaintenanceRequest $r) => $r->is_preventive);
+        $requests = $this->requests($filters);
+        $corrective = $requests->where('is_preventive', false);
+        $onEquipment = $requests->whereNotNull('equipment_id');
+        $open = $requests->whereNotIn('status', RequestStatus::closedValues())->count();
 
-        $countTable = fn (Collection $set, callable $key, string $label): array => [
-            'title' => $label,
-            'columns' => [Column::text('name', $label), Column::int('count', __('Count'), total: true), Column::percent('share', __('ShareOfTotal'))],
-            'rows' => $set->countBy($key)->sortDesc()->map(fn (int $count, string $name) => [
-                'name' => $name,
-                'count' => $count,
-                'share' => $set->count() > 0 ? round($count / $set->count() * 100, 1) : 0,
-            ])->values(),
-        ];
-
-        $costTable = fn (Collection $set, callable $key, string $label): array => [
-            'title' => $label,
-            'columns' => [Column::text('name', $label), Column::int('count', __('Count'), total: true), Column::money('cost', __('TotalCost'))],
-            'rows' => $set->groupBy($key)->map(fn (Collection $g, string $name) => [
-                'name' => $name,
-                'count' => $g->count(),
-                'cost' => round($g->sum(fn (MaintenanceRequest $r) => $this->cost($r)), 2),
-            ])->sortByDesc('cost')->values(),
-        ];
+        $statuses = collect(RequestStatus::options());
+        $priorities = Priority::all()->mapWithKeys(fn (Priority $p) => [$p->id => $p->label()]);
+        $departments = Department::all()->pluck('localized_name', 'id');
+        $faultTypes = FaultType::all()->pluck('localized_name', 'id');
+        $faultCauses = FaultCause::all()->pluck('localized_name', 'id');
+        $equipment = Equipment::with('department')->get()->mapWithKeys(fn (Equipment $e) => [$e->id => $e->labelWithDepartment()]);
 
         return [
             'cards' => [
                 ['label' => __('TotalRequests'), 'value' => $requests->count(), 'tone' => ''],
-                ['label' => __('OpenRequests'), 'value' => $requests->reject($isClosed)->count(), 'tone' => 'primary'],
-                ['label' => __('ClosedRequests'), 'value' => $requests->filter($isClosed)->count(), 'tone' => 'dark'],
+                ['label' => __('OpenRequests'), 'value' => $open, 'tone' => 'primary'],
+                ['label' => __('ClosedRequests'), 'value' => $requests->count() - $open, 'tone' => 'dark'],
                 ['label' => __('AvgResponseHours'), 'value' => $this->avgHours($requests, 'started_at') ?? 0, 'tone' => ''],
                 ['label' => __('AvgCompletionHours'), 'value' => $this->avgHours($requests, 'completed_at') ?? 0, 'tone' => ''],
-                ['label' => __('TotalCost'), 'value' => number_format($requests->sum(fn (MaintenanceRequest $r) => $this->cost($r)), 2), 'tone' => 'success'],
+                ['label' => __('TotalCost'), 'value' => number_format($requests->sum('cost'), 2), 'tone' => 'success'],
             ],
             'sections' => [
-                $countTable($requests, fn (MaintenanceRequest $r) => $r->status->label(), __('RequestsPerStatus')),
-                $countTable($requests, fn (MaintenanceRequest $r) => $r->priority->label(), __('RequestsPerPriority')),
-                $countTable($requests, fn (MaintenanceRequest $r) => $r->department?->localized_name ?? '-', __('RequestsPerDepartment')),
-                $countTable($corrective, fn (MaintenanceRequest $r) => $r->faultType?->localized_name ?? __('NotSpecified'), __('RequestsPerFaultType')),
-                $countTable($completed->reject(fn (MaintenanceRequest $r) => $r->is_preventive), fn (MaintenanceRequest $r) => $r->faultCause?->localized_name ?? __('NotSpecified'), __('RequestsPerFaultCause')),
-                $countTable($corrective->filter(fn (MaintenanceRequest $r) => $r->equipment !== null), fn (MaintenanceRequest $r) => $r->equipment->labelWithDepartment(), __('TopFailingEquipment')),
-                [
-                    'title' => __('TechnicianPerformance'),
-                    'columns' => [Column::text('name', __('Technician')), Column::int('count', __('CompletedRequests')), Column::int('lead', __('WorkedAsLead')), Column::int('participant', __('WorkedAsParticipant')), Column::hours('hours', __('AvgCompletionHours'))],
-                    'rows' => (new TechniciansReport)->rows($filters)->map(fn (array $row) => [
-                        'name' => $row['technician'], 'count' => $row['completed'],
-                        'lead' => $row['lead'], 'participant' => $row['participant'], 'hours' => $row['avg_completion'],
-                    ])->values(),
-                ],
-                $costTable($requests, fn (MaintenanceRequest $r) => $r->department?->localized_name ?? '-', __('CostPerDepartment')),
-                $costTable($requests->filter(fn (MaintenanceRequest $r) => $r->equipment !== null), fn (MaintenanceRequest $r) => $r->equipment->labelWithDepartment(), __('CostPerEquipment')),
+                $this->counts(__('RequestsPerStatus'), $requests, 'status', $statuses),
+                $this->counts(__('RequestsPerPriority'), $requests, 'priority_id', $priorities),
+                $this->counts(__('RequestsPerDepartment'), $requests, 'department_id', $departments),
+                $this->counts(__('RequestsPerFaultType'), $corrective, 'fault_type_id', $faultTypes, __('NotSpecified')),
+                $this->counts(__('RequestsPerFaultCause'), $corrective->whereNotNull('completed_at'), 'fault_cause_id', $faultCauses, __('NotSpecified')),
+                $this->counts(__('TopFailingEquipment'), $onEquipment->where('is_preventive', false), 'equipment_id', $equipment),
+                $this->technicians($requests, $filters->technicianId),
+                $this->costs(__('CostPerDepartment'), $requests, 'department_id', $departments),
+                $this->costs(__('CostPerEquipment'), $onEquipment, 'equipment_id', $equipment),
             ],
+        ];
+    }
+
+    /**
+     * @param  Collection<int, stdClass>  $requests
+     * @param  Collection<array-key, string>  $names  value of the column => name shown
+     * @return array{title: string, columns: list<Column>, rows: Collection<int, array<string, mixed>>}
+     */
+    private function counts(string $title, Collection $requests, string $column, Collection $names, string $unnamed = '-'): array
+    {
+        return [
+            'title' => $title,
+            'columns' => [Column::text('name', $title), Column::int('count', __('Count'), total: true), Column::percent('share', __('ShareOfTotal'))],
+            'rows' => $requests->countBy(fn (stdClass $r) => $names->get($r->{$column}, $unnamed))->sortDesc()->map(fn (int $count, string $name) => [
+                'name' => $name,
+                'count' => $count,
+                'share' => round($count / $requests->count() * 100, 1),
+            ])->values(),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, stdClass>  $requests
+     * @param  Collection<array-key, string>  $names  value of the column => name shown
+     * @return array{title: string, columns: list<Column>, rows: Collection<int, array<string, mixed>>}
+     */
+    private function costs(string $title, Collection $requests, string $column, Collection $names): array
+    {
+        return [
+            'title' => $title,
+            'columns' => [Column::text('name', $title), Column::int('count', __('Count'), total: true), Column::money('cost', __('TotalCost'))],
+            'rows' => $requests->groupBy(fn (stdClass $r) => $names->get($r->{$column}, '-'))->map(fn (Collection $group, string $name) => [
+                'name' => $name,
+                'count' => $group->count(),
+                'cost' => round($group->sum('cost'), 2),
+            ])->sortByDesc('cost')->values(),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, stdClass>  $requests
+     * @return array{title: string, columns: list<Column>, rows: Collection<int, array<string, mixed>>}
+     */
+    private function technicians(Collection $requests, ?int $technicianId): array
+    {
+        return [
+            'title' => __('TechnicianPerformance'),
+            'columns' => [Column::text('technician', __('Technician')), Column::int('completed', __('CompletedRequests')), Column::int('lead', __('WorkedAsLead')), Column::int('participant', __('WorkedAsParticipant')), Column::hours('avg_completion', __('AvgCompletionHours'))],
+            'rows' => (new TechniciansReport)->performance($requests, $technicianId),
         ];
     }
 }

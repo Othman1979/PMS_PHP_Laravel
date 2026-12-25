@@ -1,6 +1,10 @@
 <?php
 
-use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Account\AuthController;
+use App\Http\Controllers\Account\LanguageController;
+use App\Http\Controllers\Account\NotificationController;
+use App\Http\Controllers\Account\PasswordController;
+use App\Http\Controllers\Account\PushController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\ChecklistController;
 use App\Http\Controllers\DashboardController;
@@ -8,21 +12,17 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DeveloperSettingController;
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\EquipmentImportController;
-use App\Http\Controllers\FaultCauseController;
-use App\Http\Controllers\FaultTypeController;
-use App\Http\Controllers\LanguageController;
-use App\Http\Controllers\MaintenanceRequestController;
+use App\Http\Controllers\LookupController;
 use App\Http\Controllers\ManifestController;
-use App\Http\Controllers\NotificationController;
-use App\Http\Controllers\PasswordController;
-use App\Http\Controllers\PostponeReasonController;
 use App\Http\Controllers\PreventiveMaintenanceController;
 use App\Http\Controllers\PriorityController;
 use App\Http\Controllers\PurchaseRequestController;
-use App\Http\Controllers\PushController;
-use App\Http\Controllers\QuickRequestController;
-use App\Http\Controllers\RepairActionController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\Requests\QuickRequestController;
+use App\Http\Controllers\Requests\RequestController;
+use App\Http\Controllers\Requests\RequestDecisionController;
+use App\Http\Controllers\Requests\RequestListController;
+use App\Http\Controllers\Requests\TechnicianWorkController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\SparePartController;
 use App\Http\Controllers\UserController;
@@ -43,7 +43,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
 
-    Route::get('/', [DashboardController::class, 'index'])->name('home');
+    Route::get('/', [DashboardController::class, 'index'])->name('home')->middleware('own-screen:Technician,Employee');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::get('/live/changes', [DashboardController::class, 'changes'])->name('live.changes');
     Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
@@ -57,46 +57,58 @@ Route::middleware('auth')->group(function () {
         Route::post('/test', 'test')->name('test');
     });
 
-    // QR quick request: opened by scanning the label on the equipment.
     Route::controller(QuickRequestController::class)->prefix('r')->name('quick.')->group(function () {
-        Route::get('/', 'find')->name('find');
-        Route::get('/mine', 'mine')->name('mine');
-        Route::get('/general', 'general')->name('general');
-        Route::post('/general', 'storeGeneral')->name('general.store');
-        Route::get('/done/{maintenanceRequest}', 'done')->name('done');
-        Route::get('/{code}', 'show')->name('show');
-        Route::post('/{code}', 'store')->name('store');
+        Route::middleware('can:report-fault')->group(function () {
+            Route::get('/general', 'general')->name('general');
+            Route::post('/general', 'storeGeneral')->name('general.store');
+            Route::post('/{code}', 'store')->name('store')->where('code', '.*');
+        });
+        Route::middleware('own-screen:Technician')->group(function () {
+            Route::get('/', 'find')->name('find');
+            Route::get('/mine', 'mine')->name('mine');
+            Route::get('/done/{maintenanceRequest}', 'done')->name('done')->middleware('can:view-request,maintenanceRequest');
+            Route::get('/{code}', 'show')->name('show')->where('code', '.*');
+        });
     });
 
-    Route::controller(MaintenanceRequestController::class)->prefix('requests')->name('requests.')->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::get('/mine', 'mine')->name('mine')->middleware('role:Technician');
-        Route::post('/bulk', 'bulk')->name('bulk')->middleware('can:requests.assign');
-        Route::get('/create', 'create')->name('create');
-        Route::post('/', 'store')->name('store');
-        Route::get('/{maintenanceRequest}', 'show')->name('show');
-        Route::get('/{maintenanceRequest}/edit', 'edit')->name('edit')->middleware('role:Admin');
-        Route::put('/{maintenanceRequest}', 'update')->name('update')->middleware('role:Admin');
-        Route::post('/{maintenanceRequest}/review', 'review')->name('review')->middleware('can:requests.review');
-        Route::post('/{maintenanceRequest}/assign', 'assign')->name('assign')->middleware('can:requests.assign');
-        Route::post('/{maintenanceRequest}/team', 'team')->name('team')->middleware('can:requests.assign');
-        Route::post('/{maintenanceRequest}/participate', 'participate')->name('participate');
-        Route::post('/{maintenanceRequest}/accept', 'accept')->name('accept');
-        Route::post('/{maintenanceRequest}/start', 'start')->name('start');
-        Route::post('/{maintenanceRequest}/accept-start', 'acceptStart')->name('accept-start');
-        Route::post('/{maintenanceRequest}/comment', 'comment')->name('comment');
-        Route::post('/{maintenanceRequest}/note', 'addNote')->name('note');
-        Route::post('/{maintenanceRequest}/wait-parts', 'waitParts')->name('wait-parts');
-        Route::post('/{maintenanceRequest}/resume', 'resume')->name('resume');
-        Route::post('/{maintenanceRequest}/complete', 'complete')->name('complete');
-        Route::post('/{maintenanceRequest}/labor-cost', 'laborCost')->name('labor-cost')->middleware('role:Admin');
-        Route::post('/{maintenanceRequest}/confirm', 'confirm')->name('confirm');
-        Route::post('/{maintenanceRequest}/close', 'close')->name('close')->middleware('can:requests.close');
-        Route::post('/{maintenanceRequest}/release', 'release')->name('release')->middleware('can:requests.release');
-        Route::post('/{maintenanceRequest}/food-safety', 'foodSafety')->name('food-safety')->middleware('can:requests.food_safety');
-        Route::post('/{maintenanceRequest}/reopen', 'reopen')->name('reopen');
-        Route::post('/{maintenanceRequest}/cancel', 'cancel')->name('cancel');
-        Route::delete('/{maintenanceRequest}', 'destroy')->name('destroy')->middleware('role:Admin');
+    Route::prefix('requests')->name('requests.')->group(function () {
+        Route::get('/', [RequestListController::class, 'index'])->name('index')->middleware('own-screen:Technician,Employee');
+        Route::get('/mine', [RequestListController::class, 'mine'])->name('mine')->middleware('role:Technician');
+        Route::post('/bulk', [RequestListController::class, 'bulk'])->name('bulk')->middleware('can:requests.assign');
+        Route::get('/create', [RequestController::class, 'create'])->name('create')->middleware('own-screen:Technician,Employee');
+        Route::post('/', [RequestController::class, 'store'])->name('store')->middleware('can:report-fault');
+
+        Route::prefix('{maintenanceRequest}')->middleware('can:view-request,maintenanceRequest')->group(function () {
+            Route::controller(RequestController::class)->group(function () {
+                Route::get('/', 'show')->name('show');
+                Route::get('/edit', 'edit')->name('edit')->middleware('role:Admin');
+                Route::put('/', 'update')->name('update')->middleware('role:Admin');
+                Route::delete('/', 'destroy')->name('destroy')->middleware('role:Admin');
+            });
+
+            Route::controller(TechnicianWorkController::class)->group(function () {
+                Route::post('/participate', 'participate')->name('participate');
+                foreach (['accept', 'start', 'accept-start', 'wait-parts', 'resume'] as $step) {
+                    Route::post('/'.$step, 'step')->name($step)->defaults('step', $step);
+                }
+                Route::post('/note', 'note')->name('note');
+                Route::post('/complete', 'complete')->name('complete');
+            });
+
+            Route::controller(RequestDecisionController::class)->group(function () {
+                Route::post('/comment', 'comment')->name('comment');
+                Route::post('/review', 'review')->name('review')->middleware('can:requests.review');
+                Route::post('/assign', 'assign')->name('assign')->middleware('can:requests.assign');
+                Route::post('/team', 'team')->name('team')->middleware('can:requests.assign');
+                Route::post('/labor-cost', 'laborCost')->name('labor-cost')->middleware('role:Admin');
+                Route::post('/confirm', 'confirm')->name('confirm');
+                Route::post('/close', 'close')->name('close')->middleware('can:requests.close');
+                Route::post('/release', 'release')->name('release')->middleware('can:requests.release');
+                Route::post('/food-safety', 'foodSafety')->name('food-safety')->middleware('can:requests.food_safety');
+                Route::post('/reopen', 'reopen')->name('reopen');
+                Route::post('/cancel', 'cancel')->name('cancel');
+            });
+        });
     });
 
     Route::controller(EquipmentController::class)->prefix('equipment')->name('equipment.')->group(function () {
@@ -189,10 +201,10 @@ Route::middleware('auth')->group(function () {
         Route::resource('branches', BranchController::class)->except('show');
         Route::resource('departments', DepartmentController::class)->except('show');
         Route::resource('priorities', PriorityController::class)->except('show');
-        Route::resource('fault-types', FaultTypeController::class)->except('show');
-        Route::resource('fault-causes', FaultCauseController::class)->except('show');
-        Route::resource('repair-actions', RepairActionController::class)->except('show');
-        Route::resource('postpone-reasons', PostponeReasonController::class)->except('show');
+        Route::resource('fault-types', LookupController::class)->except('show');
+        Route::resource('fault-causes', LookupController::class)->except('show');
+        Route::resource('repair-actions', LookupController::class)->except('show');
+        Route::resource('postpone-reasons', LookupController::class)->except('show');
         Route::controller(SettingController::class)->prefix('settings')->name('settings.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::put('/', 'update')->name('update');

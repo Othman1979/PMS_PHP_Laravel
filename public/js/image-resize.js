@@ -1,12 +1,8 @@
-// Downscales photos picked on phones before upload so camera images stay well under the server upload limit.
+/* Downscales photos picked on phones before upload so camera images stay well under the server upload limit. */
 (function () {
     const MAX_SIDE = 1600;
     const QUALITY = 0.82;
     const MIN_BYTES = 1024 * 1024;
-
-    if (typeof DataTransfer === 'undefined' || !window.HTMLCanvasElement) {
-        return;
-    }
 
     function loadImage(file) {
         return new Promise((resolve, reject) => {
@@ -40,9 +36,7 @@
     const pendingForms = new Map();
 
     function setBusy(form, busy) {
-        if (!form) {
-            return;
-        }
+        if (!form) return;
         const state = pendingForms.get(form) || { count: 0, deferred: null };
         state.count += busy ? 1 : -1;
         form.querySelectorAll('button[type="submit"], button:not([type])').forEach(b => { b.disabled = state.count > 0; });

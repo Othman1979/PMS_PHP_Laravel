@@ -7,7 +7,7 @@ use App\Enums\EquipmentStatus;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\User;
-use App\Services\EquipmentImporter;
+use App\Services\Equipment\EquipmentImporter;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;

@@ -3,11 +3,10 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** In-app copy of every notification a user receives (bell icon), stored in the user's language. */
 #[Fillable(['user_id', 'title', 'body', 'url', 'tag', 'read_at'])]
 class UserNotification extends Model
 {
@@ -16,13 +15,8 @@ class UserNotification extends Model
         return ['read_at' => 'datetime'];
     }
 
-    public function user(): BelongsTo
-    {
-        return $this->belongsTo(User::class);
-    }
-
-    /** @param  Builder<UserNotification>  $query */
-    public function scopeUnread(Builder $query): void
+    #[Scope]
+    protected function unread(Builder $query): void
     {
         $query->whereNull('read_at');
     }

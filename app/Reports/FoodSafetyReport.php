@@ -8,35 +8,13 @@ use App\Models\PreventiveMaintenancePlan;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
-/**
- * HACCP / FSSC evidence per food-safety-relevant equipment: classification, PM coverage, calibration, commissioning, open faults.
- */
 class FoodSafetyReport extends Report
 {
-    public function key(): string
-    {
-        return 'food-safety';
-    }
+    protected array $filters = ['department_id'];
 
-    public function title(): string
-    {
-        return __('Report_FoodSafety');
-    }
+    protected bool $allTime = true;
 
-    public function filterKeys(): array
-    {
-        return ['department_id'];
-    }
-
-    public function defaultFrom(): null
-    {
-        return null;
-    }
-
-    public function defaultGroup(): ?string
-    {
-        return 'department';
-    }
+    protected ?string $group = 'department';
 
     public function columns(): array
     {

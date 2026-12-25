@@ -2,7 +2,6 @@
 
 namespace App\Enums;
 
-/** Fine-grained abilities granted to user groups; Admin accounts bypass all checks. */
 enum Permission: string
 {
     use HasLabel;
@@ -36,7 +35,6 @@ enum Permission: string
     case UsersManage = 'users.manage';
     case SettingsManage = 'settings.manage';
 
-    /** Module key used to group the permission matrix on the groups screen. */
     public function module(): string
     {
         return explode('.', $this->value, 2)[0];
@@ -59,7 +57,6 @@ enum Permission: string
         return array_map(fn (self $p) => $p->value, self::cases());
     }
 
-    /** Abilities each built-in role starts with; mirrors the access rules that existed before groups. */
     public static function defaultsFor(Role $role): array
     {
         return match ($role) {

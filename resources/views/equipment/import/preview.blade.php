@@ -1,4 +1,4 @@
-@php $fields = \App\Services\EquipmentImporter::FIELDS; @endphp
+@php $fields = array_keys($rows[0]['display']); @endphp
 <x-layouts.app :title="__('ImportEquipment')" dialog-size="xl">
     <h2>{{ __('Import_PreviewTitle') }}</h2>
 
@@ -46,10 +46,7 @@
     <form method="post" action="{{ route('equipment.import.store') }}" class="d-flex flex-wrap align-items-center gap-3">
         @csrf
         @if ($existing > 0)
-            <div class="form-check">
-                <input class="form-check-input" type="checkbox" name="update_existing" value="1" id="update_existing">
-                <label class="form-check-label" for="update_existing">{{ __('Import_UpdateExisting') }}</label>
-            </div>
+            <x-form.check name="update_existing" :label="__('Import_UpdateExisting')" :switch="false" wrap="" />
         @endif
         <button class="btn btn-primary" @disabled($valid + $existing === 0)>{{ __('Import_Confirm') }}</button>
         <a class="btn btn-outline-secondary" href="{{ route('equipment.import.create') }}">{{ __('Import_ChooseAnother') }}</a>

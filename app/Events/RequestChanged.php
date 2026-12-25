@@ -5,22 +5,19 @@ namespace App\Events;
 use App\Enums\RequestStatus;
 use App\Models\MaintenanceRequest;
 use App\Support\Localized;
-use Carbon\CarbonInterface;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
-use Illuminate\Queue\SerializesModels;
 
-/**
- * Fired on every create / status change / note of a maintenance request so open screens update without a reload.
- * Labels are sent in both languages; the browser picks the one matching the page.
- */
 class RequestChanged implements ShouldBroadcast, ShouldDispatchAfterCommit, ShouldRescue
 {
-    use Dispatchable, InteractsWithSockets, SerializesModels;
+    use Dispatchable, InteractsWithSockets;
+
+    /** Sent after the response, so nobody waits for the WebSocket server. */
+    public string $connection = 'deferred';
 
     /** @var array<string, mixed> */
     public array $payload;
@@ -64,13 +61,13 @@ class RequestChanged implements ShouldBroadcast, ShouldDispatchAfterCommit, Shou
      *
      * @return array<string, mixed>
      */
-    public static function payload(MaintenanceRequest $r, bool $isNew, ?CarbonInterface $since = null): array
+    public static function payload(MaintenanceRequest $r, bool $isNew = false): array
     {
         $r->loadMissing(['equipment', 'department', 'assignedTechnician', 'createdBy', 'priority', 'teamMembers.user']);
 
         return [
             'id' => $r->id,
-            'isNew' => $isNew || ($since !== null && $r->created_at->gt($since)),
+            'isNew' => $isNew,
             'requestNumber' => $r->request_number,
             'description' => str($r->description)->limit(100)->toString(),
             'equipment' => $r->equipment?->name,

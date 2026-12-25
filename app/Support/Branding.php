@@ -4,25 +4,16 @@ namespace App\Support;
 
 use App\Models\Setting;
 
-/**
- * Restaurant identity shown across the UI, reports and PDFs. Values come from the developer settings,
- * then from CMMS_COMPANY_* environment variables, then from the translated default app name.
- */
 class Branding
 {
     public static function name(?string $locale = null): string
     {
         $locale ??= app()->getLocale();
-        $key = $locale === 'ar' ? Setting::COMPANY_NAME_AR : Setting::COMPANY_NAME_EN;
-        $other = $locale === 'ar' ? Setting::COMPANY_NAME_EN : Setting::COMPANY_NAME_AR;
+        $other = $locale === 'ar' ? 'en' : 'ar';
 
-        $name = Setting::get($key) ?: config('cmms.company.name_'.($locale === 'ar' ? 'ar' : 'en'));
-        $name = $name ?: (Setting::get($other) ?: config('cmms.company.name_'.($locale === 'ar' ? 'en' : 'ar')));
-
-        return filled($name) ? $name : __('AppName', [], $locale);
+        return self::value("name_{$locale}") ?? self::value("name_{$other}") ?? __('AppName', [], $locale);
     }
 
-    /** Both names when they differ, e.g. "زهور الشفا — Zohor Al Shafa"; used on printed headers. */
     public static function fullName(): string
     {
         $ar = static::name('ar');
@@ -33,12 +24,9 @@ class Branding
 
     public static function logoUrl(): ?string
     {
-        $logo = Setting::get(Setting::COMPANY_LOGO) ?: config('cmms.company.logo');
-
-        return filled($logo) ? $logo : null;
+        return self::value('logo');
     }
 
-    /** Absolute filesystem path of the logo for PDF embedding, or null when missing. */
     public static function logoPath(): ?string
     {
         $url = static::logoUrl();
@@ -52,23 +40,23 @@ class Branding
 
     public static function address(): ?string
     {
-        $value = Setting::get(Setting::COMPANY_ADDRESS) ?: config('cmms.company.address');
-
-        return filled($value) ? $value : null;
+        return self::value('address');
     }
 
     public static function phone(): ?string
     {
-        $value = Setting::get(Setting::COMPANY_PHONE) ?: config('cmms.company.phone');
-
-        return filled($value) ? $value : null;
+        return self::value('phone');
     }
 
-    /** Address and phone on one line for report headers. */
     public static function contactLine(): ?string
     {
-        $line = implode(' · ', array_filter([static::address(), static::phone()]));
+        return implode(' · ', array_filter([static::address(), static::phone()])) ?: null;
+    }
 
-        return $line !== '' ? $line : null;
+    private static function value(string $key): ?string
+    {
+        $value = Setting::get("company_{$key}") ?: config("cmms.company.{$key}");
+
+        return filled($value) ? $value : null;
     }
 }

@@ -10,7 +10,9 @@ use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\SparePart;
 use App\Models\User;
-use App\Reports\ReportExporter;
+use App\Reports\Column;
+use App\Reports\Export\PdfExporter;
+use App\Reports\Export\XlsxExporter;
 use App\Reports\ReportFilters;
 use App\Reports\ReportRegistry;
 use App\Reports\SummaryReport;
@@ -22,35 +24,35 @@ class ReportController extends Controller
 {
     public function show(Request $request, string $report = ReportRegistry::DEFAULT): View
     {
-        $definition = ReportRegistry::resolve($report);
-        $filters = ReportFilters::fromRequest($request, $definition->filterKeys(), $definition->defaultFrom());
-
+        $report = ReportRegistry::resolve($report);
+        $filters = ReportFilters::fromRequest($request, $report->filterKeys(), $report->defaultFrom());
         $data = [
-            'report' => $definition,
+            'report' => $report,
             'reports' => ReportRegistry::all(),
             'filters' => $filters,
             'query' => $filters->toQuery(),
-        ] + $this->lookups($filters);
+            ...$this->lookups($filters),
+        ];
 
-        if ($definition instanceof SummaryReport) {
-            return view('reports.summary', $data + $definition->build($filters));
+        if ($report instanceof SummaryReport) {
+            return view('reports.summary', $data + $report->build($filters));
         }
 
-        $rows = $definition->rows($filters);
+        $rows = $report->rows($filters);
 
         return view('reports.show', $data + [
-            'columns' => array_map(fn ($c) => $c->toArray(), $definition->columns()),
+            'columns' => array_map(fn (Column $column) => $column->toArray(), $report->columns()),
             'rows' => $rows,
-            'totals' => $definition->totals($rows),
+            'totals' => $report->totals($rows),
         ]);
     }
 
-    public function export(Request $request, string $report, string $format, ReportExporter $exporter): Response
+    public function export(Request $request, string $report, string $format): Response
     {
-        $definition = ReportRegistry::resolve($report);
-        $filters = ReportFilters::fromRequest($request, $definition->filterKeys(), $definition->defaultFrom());
+        $report = ReportRegistry::resolve($report);
+        $filters = ReportFilters::fromRequest($request, $report->filterKeys(), $report->defaultFrom());
 
-        return $format === 'pdf' ? $exporter->pdf($definition, $filters) : $exporter->xlsx($definition, $filters);
+        return app($format === 'pdf' ? PdfExporter::class : XlsxExporter::class)->response($report, $filters);
     }
 
     /** @return array<string, mixed> */

@@ -1,12 +1,11 @@
 @php $pr = $receipt->purchaseRequest; @endphp
 <x-layouts.app :title="$receipt->number">
-    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-        <h2 class="h4 mb-0">{{ __('GoodsReceipt') }} {{ $receipt->number }}</h2>
+    <x-page-header :title="__('GoodsReceipt').' '.$receipt->number" title-class="h4" class="flex-wrap gap-2">
         <div class="d-flex gap-2">
             <button class="btn btn-outline-secondary" onclick="window.print()">{{ __('Print') }}</button>
             <a href="{{ route('purchases.show', $pr) }}" class="btn btn-outline-secondary">{{ __('Back') }}</a>
         </div>
-    </div>
+    </x-page-header>
 
     <div class="card mb-3">
         <div class="card-body">

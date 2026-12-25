@@ -1,11 +1,10 @@
 <x-layouts.app :title="__('ManageUsers')">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="mb-0">{{ __('ManageUsers') }}</h2>
+    <x-page-header :title="__('ManageUsers')">
         <div>
             <a class="btn btn-outline-secondary" href="{{ route('groups.index') }}">{{ __('UserGroups') }}</a>
             <a class="btn btn-primary" href="{{ route('users.create') }}">+ {{ __('AddUser') }}</a>
         </div>
-    </div>
+    </x-page-header>
     <div class="table-responsive">
         <table class="table table-hover align-middle">
             <thead><tr><th>{{ __('FullName') }}</th><th>{{ __('UserName') }}</th><th>{{ __('Department') }}</th><th>{{ __('Role') }}</th><th>{{ __('UserGroups') }}</th><th>{{ __('Status') }}</th><th></th></tr></thead>
@@ -26,7 +25,7 @@
                                 <span class="badge bg-primary-subtle text-primary-emphasis border">{{ $g->localized_name }}</span>
                             @endforeach
                         </td>
-                        <td class="text-nowrap"><span class="badge {{ $u->is_active ? 'bg-success' : 'bg-secondary' }}">{{ $u->is_active ? __('Active') : __('Inactive') }}</span></td>
+                        <td class="text-nowrap"><span @class(['badge', 'bg-success' => $u->is_active, 'bg-secondary' => ! $u->is_active])>{{ $u->is_active ? __('Active') : __('Inactive') }}</span></td>
                         <td><a class="btn btn-sm btn-outline-secondary" href="{{ route('users.edit', $u) }}">{{ __('Edit') }}</a></td>
                     </tr>
                 @endforeach

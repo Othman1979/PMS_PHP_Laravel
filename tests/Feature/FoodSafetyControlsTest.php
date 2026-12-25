@@ -17,7 +17,7 @@ use App\Models\Setting;
 use App\Models\SparePart;
 use App\Models\User;
 use App\Models\UserNotification;
-use App\Services\CalibrationReminder;
+use App\Services\Maintenance\CalibrationReminder;
 use App\Services\RequestWorkflow;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;

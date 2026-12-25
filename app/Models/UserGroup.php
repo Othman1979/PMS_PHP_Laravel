@@ -8,12 +8,12 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\Cache;
 
-/** A named bundle of permissions; users inherit the union of the groups they belong to. */
 #[Fillable(['name_ar', 'name_en', 'description', 'default_for_role'])]
 class UserGroup extends Model
 {
+    public static int $version = 0;
+
     protected function casts(): array
     {
         return ['default_for_role' => Role::class];
@@ -56,7 +56,6 @@ class UserGroup extends Model
         return static::query()->where('default_for_role', $role->value)->first();
     }
 
-    /** Creates the built-in group for each role (idempotent) so a fresh install behaves like before groups existed. */
     public static function seedDefaults(): void
     {
         $names = [
@@ -79,11 +78,6 @@ class UserGroup extends Model
 
     public static function flushCache(): void
     {
-        Cache::increment('user_groups.version');
-    }
-
-    public static function cacheVersion(): int
-    {
-        return (int) Cache::rememberForever('user_groups.version', fn () => 1);
+        self::$version++;
     }
 }

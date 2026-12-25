@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasLocalizedName;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['branch_id', 'name_en', 'name_ar', 'is_active'])]
 class Department extends Model
 {
+    use HasLocalizedName;
+
     protected $with = ['branch'];
 
     protected function casts(): array
@@ -43,7 +46,7 @@ class Department extends Model
     #[Scope]
     protected function ordered(Builder $query): void
     {
-        $query->orderBy('branch_id')->orderBy(app()->getLocale() === 'ar' ? 'name_ar' : 'name_en');
+        $query->orderBy('branch_id')->orderBy(static::nameColumn());
     }
 
     #[Scope]
@@ -52,10 +55,9 @@ class Department extends Model
         $query->when($branchId, fn (Builder $q) => $q->where('branch_id', $branchId));
     }
 
-    /** Department name, followed by its branch once there is more than one branch. */
     public function getLocalizedNameAttribute(): string
     {
-        $name = app()->getLocale() === 'ar' ? $this->name_ar : $this->name_en;
+        $name = $this->{static::nameColumn()};
 
         return $this->branch !== null && Branch::isMulti() ? $name.' - '.$this->branch->localized_name : $name;
     }

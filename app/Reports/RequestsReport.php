@@ -7,20 +7,7 @@ use Illuminate\Support\Collection;
 
 class RequestsReport extends Report
 {
-    public function key(): string
-    {
-        return 'requests';
-    }
-
-    public function title(): string
-    {
-        return __('Report_Requests');
-    }
-
-    public function filterKeys(): array
-    {
-        return ['from', 'to', 'department_id', 'equipment_id', 'technician_id', 'fault_type_id', 'fault_cause_id', 'state'];
-    }
+    protected array $filters = ['from', 'to', 'department_id', 'equipment_id', 'technician_id', 'fault_type_id', 'fault_cause_id', 'state'];
 
     public function columns(): array
     {
@@ -79,7 +66,7 @@ class RequestsReport extends Report
                 'hours' => $r->completed_at ? round($r->created_at->diffInMinutes($r->completed_at) / 60, 1) : null,
                 'cost_labor' => (float) $r->cost_labor,
                 'cost_parts' => (float) $r->cost_parts,
-                'cost' => $this->cost($r),
+                'cost' => $r->totalCost(),
             ])
             ->values();
     }

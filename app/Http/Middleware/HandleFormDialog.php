@@ -7,10 +7,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * Keeps form submissions made from the centered form dialog inside the dialog
- * while the user stays on a form, and hands the final redirect to the page behind it.
- */
 class HandleFormDialog
 {
     public const QUERY = 'dialog';

@@ -63,7 +63,6 @@ class ChecklistController extends Controller
 
     public function deleteItem(Checklist $checklist, ChecklistItem $item): RedirectResponse
     {
-        abort_unless($item->checklist_id === $checklist->id, 404);
         if (ChecklistResult::query()->where('checklist_item_id', $item->id)->exists()) {
             return redirect()->route('checklists.edit', $checklist)->with('err', __('Error_InUse'));
         }

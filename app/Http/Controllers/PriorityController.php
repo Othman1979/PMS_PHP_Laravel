@@ -3,26 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Priority;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class PriorityController extends LookupController
 {
-    protected string $model = Priority::class;
-
-    protected string $routePrefix = 'priorities';
-
-    protected string $titleKey = 'Priorities';
-
-    protected function newModel(): Model
+    protected function blank(): Model
     {
-        return new Priority([
-            'is_active' => true,
-            'show_in_quick' => true,
-            'color' => '#0d6efd',
-            'rank' => ((int) Priority::query()->max('rank')) + 1,
-        ]);
+        return new Priority(['is_active' => true, 'show_in_quick' => true, 'color' => '#0d6efd', 'rank' => (int) Priority::query()->max('rank') + 1]);
     }
 
     /** @return array<string, mixed> */
@@ -42,7 +31,7 @@ class PriorityController extends LookupController
         }
         if ($data['is_default']) {
             $data['is_active'] = true;
-            DB::table('priorities')->when($item, fn ($q) => $q->whereKeyNot($item->getKey()))->update(['is_default' => false]);
+            Priority::query()->when($item, fn (Builder $q) => $q->whereKeyNot($item->getKey()))->update(['is_default' => false]);
         }
 
         return $data;

@@ -52,7 +52,7 @@ class UserGroupController extends Controller
     public function destroy(UserGroup $group): RedirectResponse
     {
         if ($group->default_for_role !== null) {
-            return redirect()->route('groups.index')->with('error', __('Error_DefaultGroupLocked'));
+            return redirect()->route('groups.index')->with('err', __('Error_DefaultGroupLocked'));
         }
         ActivityLog::record('group_deleted', $group, $group->name_en);
         $group->delete();

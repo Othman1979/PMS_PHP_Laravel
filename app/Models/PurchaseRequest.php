@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use App\Enums\PurchaseRequestStatus;
+use Closure;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 #[Fillable(['number', 'created_by_id', 'reason', 'status', 'decision_by_id', 'decision_at', 'decision_note'])]
 class PurchaseRequest extends Model
@@ -34,6 +36,23 @@ class PurchaseRequest extends Model
     public function receipts(): HasMany
     {
         return $this->hasMany(GoodsReceipt::class);
+    }
+
+    /**
+     * Applies the change to the locked, current record; null when someone has moved it on from this status meanwhile.
+     *
+     * @template T
+     *
+     * @param  Closure(self): T  $change
+     * @return T|null
+     */
+    public function whileStill(PurchaseRequestStatus $status, Closure $change): mixed
+    {
+        return DB::transaction(function () use ($status, $change) {
+            $current = self::query()->lockForUpdate()->findOrFail($this->id);
+
+            return $current->status === $status ? $change($current) : null;
+        });
     }
 
     public function estimatedTotal(): float

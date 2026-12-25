@@ -4,11 +4,11 @@ use App\Enums\Role;
 use App\Models\MaintenanceRequest;
 use App\Models\Setting;
 use App\Models\User;
-use App\Services\CalibrationReminder;
-use App\Services\DatabaseBackup;
-use App\Services\DataReset;
-use App\Services\PmGenerator;
+use App\Services\Maintenance\CalibrationReminder;
+use App\Services\Maintenance\PmGenerator;
 use App\Services\RequestWorkflow;
+use App\Services\System\DatabaseBackup;
+use App\Services\System\DataReset;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schedule;
@@ -107,5 +107,5 @@ Artisan::command('cmms:reset-data {--force : Skip the confirmation prompt}', fun
         return;
     }
     $deleted = $reset->run();
-    $this->info('Deleted '.array_sum($deleted).' row(s); users and company settings kept.');
+    $this->info('Deleted '.$deleted.' row(s); users and company settings kept.');
 })->purpose('Delete all operational data, keeping users, departments, settings and lookups');

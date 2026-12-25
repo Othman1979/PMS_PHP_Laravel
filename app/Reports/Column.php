@@ -2,10 +2,6 @@
 
 namespace App\Reports;
 
-/**
- * A single grid column of a report. The same definition drives the on-screen grid,
- * the Excel export and the PDF export.
- */
 final readonly class Column
 {
     private function __construct(
@@ -25,13 +21,11 @@ final readonly class Column
         return new self($key, $label, 'text', groupable: $groupable, visible: $visible, width: $width);
     }
 
-    /** Text rendered as a link to the row's `$urlKey` value. */
     public static function link(string $key, string $label, string $urlKey): self
     {
         return new self($key, $label, 'link', urlKey: $urlKey);
     }
 
-    /** Pill badge colored by the row's `$colorKey` value (hex color or CSS class). */
     public static function badge(string $key, string $label, string $colorKey, bool $groupable = true): self
     {
         return new self($key, $label, 'badge', groupable: $groupable, colorKey: $colorKey);
@@ -65,6 +59,21 @@ final readonly class Column
     public function isNumeric(): bool
     {
         return in_array($this->type, ['int', 'money', 'percent', 'hours'], true);
+    }
+
+    public function format(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return $this->isNumeric() ? '' : '-';
+        }
+
+        return match ($this->type) {
+            'money' => number_format((float) $value, 2),
+            'percent' => number_format((float) $value, 1).'%',
+            'hours' => number_format((float) $value, 1),
+            'int' => number_format((int) $value),
+            default => (string) $value,
+        };
     }
 
     /** @return array<string, mixed> */

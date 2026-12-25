@@ -1,11 +1,10 @@
 <x-layouts.app :title="__('UserGroups')">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="mb-0">{{ __('UserGroups') }}</h2>
+    <x-page-header :title="__('UserGroups')">
         <div>
             <a class="btn btn-outline-secondary" href="{{ route('users.index') }}">{{ __('ManageUsers') }}</a>
             <a class="btn btn-primary" href="{{ route('groups.create') }}">+ {{ __('AddGroup') }}</a>
         </div>
-    </div>
+    </x-page-header>
     <p class="text-muted small">{{ __('UserGroupsIntro') }}</p>
     <div class="table-responsive">
         <table class="table table-hover align-middle">
@@ -28,17 +27,14 @@
                             @elseif ($perms->isEmpty())
                                 <span class="text-muted">{{ __('NoPermissions') }}</span>
                             @else
-                                {{ $perms->take(6)->implode('، ') }}@if ($perms->count() > 6) <span class="text-muted">+{{ $perms->count() - 6 }}</span>@endif
+                                {{ $perms->take(6)->implode(__('ListSeparator')) }}@if ($perms->count() > 6) <span class="text-muted">+{{ $perms->count() - 6 }}</span>@endif
                             @endif
                         </td>
                         <td>{{ $g->users_count }}</td>
                         <td class="text-nowrap">
                             <a class="btn btn-sm btn-outline-secondary" href="{{ route('groups.edit', $g) }}">{{ __('Edit') }}</a>
                             @if ($g->default_for_role === null)
-                                <form action="{{ route('groups.destroy', $g) }}" method="post" class="d-inline" onsubmit="return confirm(@js(__('AreYouSure')))">
-                                    @csrf @method('delete')
-                                    <button class="btn btn-sm btn-outline-danger">{{ __('Delete') }}</button>
-                                </form>
+                                <x-delete-button :action="route('groups.destroy', $g)" />
                             @endif
                         </td>
                     </tr>

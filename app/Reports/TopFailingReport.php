@@ -3,25 +3,12 @@
 namespace App\Reports;
 
 use App\Enums\RequestStatus;
-use App\Models\MaintenanceRequest;
+use App\Models\Equipment;
 use Illuminate\Support\Collection;
 
 class TopFailingReport extends Report
 {
-    public function key(): string
-    {
-        return 'top-failing';
-    }
-
-    public function title(): string
-    {
-        return __('Report_TopFailing');
-    }
-
-    public function filterKeys(): array
-    {
-        return ['from', 'to', 'department_id', 'fault_type_id', 'fault_cause_id'];
-    }
+    protected array $filters = ['from', 'to', 'department_id', 'fault_type_id', 'fault_cause_id'];
 
     public function columns(): array
     {
@@ -41,33 +28,24 @@ class TopFailingReport extends Report
 
     public function rows(ReportFilters $filters): Collection
     {
-        $closed = RequestStatus::closed();
+        $requests = $this->requests($filters)->where('is_preventive', false)->whereNotNull('equipment_id')->groupBy('equipment_id');
+        $equipment = Equipment::query()->with('department')->whereKey($requests->keys())->get()->keyBy('id');
 
-        return $filters->requests()
-            ->where('is_preventive', false)
-            ->whereNotNull('equipment_id')
-            ->with(['equipment.department'])
-            ->get()
-            ->groupBy('equipment_id')
-            ->map(function (Collection $group) use ($closed) {
-                $equipment = $group->first()->equipment;
-                $completed = $group->filter(fn (MaintenanceRequest $r) => $r->completed_at !== null);
-
-                return [
-                    'code' => $equipment->code,
-                    'url' => route('equipment.show', $equipment),
-                    'equipment' => $equipment->name,
-                    'department' => $equipment->department?->localized_name ?? '-',
-                    'category' => $equipment->category->label(),
-                    'failures' => $group->count(),
-                    'open' => $group->reject(fn (MaintenanceRequest $r) => in_array($r->status, $closed, true))->count(),
-                    'last_failure' => $group->max('created_at')?->format('Y-m-d'),
-                    'downtime' => round($completed->sum(fn (MaintenanceRequest $r) => $r->created_at->diffInMinutes($r->completed_at)) / 60, 1),
-                    'cost' => round($group->sum(fn (MaintenanceRequest $r) => $this->cost($r)), 2),
-                    'status' => $equipment->status->label(),
-                    'status_class' => $equipment->status->badge(),
-                ];
-            })
+        return $requests
+            ->map(fn (Collection $group, int $id) => [
+                'code' => $equipment[$id]->code,
+                'url' => route('equipment.show', $id),
+                'equipment' => $equipment[$id]->name,
+                'department' => $equipment[$id]->department?->localized_name ?? '-',
+                'category' => $equipment[$id]->category->label(),
+                'failures' => $group->count(),
+                'open' => $group->whereNotIn('status', RequestStatus::closedValues())->count(),
+                'last_failure' => substr($group->max('created_at'), 0, 10),
+                'downtime' => round($this->hours($group, 'completed_at')->sum(), 1),
+                'cost' => round($group->sum('cost'), 2),
+                'status' => $equipment[$id]->status->label(),
+                'status_class' => $equipment[$id]->status->badge(),
+            ])
             ->sortByDesc('failures')
             ->values();
     }

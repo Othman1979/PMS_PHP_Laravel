@@ -4,7 +4,7 @@ namespace App\Enums;
 
 enum PurchaseRequestStatus: string
 {
-    use HasLabel;
+    use HasBadge, HasLabel;
 
     private const LABEL_PREFIX = 'PR_Status_';
 

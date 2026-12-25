@@ -12,9 +12,9 @@
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-start mb-2">
                             <strong>{{ $r->request_number }}</strong>
-                            <x-status-badge :status="$r->priority" />
+                            {{ $r->priority->toBadge() }}
                         </div>
-                        <div class="mb-2"><x-status-badge :status="$r->status" /> <x-due-badge :request="$r" /></div>
+                        <div class="mb-2">{{ $r->status->toBadge() }} <x-due-badge :request="$r" /></div>
                         <div class="fw-semibold">{{ $r->equipment?->name ?? __('GeneralFault') }}</div>
                         <div class="small text-muted mb-2">{{ $r->department?->localized_name }} · {{ $r->equipment?->location ?? $r->location }}</div>
                         <div class="small mb-2">{{ $r->isLeadTechnician(auth()->user()) ? __('LeadTechnician') : __('Participant') }}</div>
@@ -35,7 +35,7 @@
             @foreach ($recentDone as $r)
                 <a href="{{ route('requests.show', $r) }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
                     <span>{{ $r->request_number }} — {{ $r->equipment?->name ?? $r->department?->localized_name }}</span>
-                    <x-status-badge :status="$r->status" />
+                    {{ $r->status->toBadge() }}
                 </a>
             @endforeach
         </div>

@@ -25,9 +25,4 @@ class RequestTimeline extends Model
     {
         return $this->belongsTo(User::class, 'changed_by_id');
     }
-
-    public function isNote(): bool
-    {
-        return $this->status_from !== null && $this->status_from === $this->status_to;
-    }
 }
