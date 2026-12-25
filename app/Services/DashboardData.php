@@ -108,7 +108,7 @@ class DashboardData
     private function foodSafety(): array
     {
         $requests = fn () => MaintenanceRequest::query()->inBranch($this->branchId);
-        $calibration = Equipment::query()->inBranch($this->branchId)->measuringDevices()->get()->countBy(fn (Equipment $device) => $device->calibrationStatus()->value);
+        $calibration = Equipment::query()->inBranch($this->branchId)->inService()->measuringDevices()->get()->countBy(fn (Equipment $device) => $device->calibrationStatus()->value);
 
         return [
             'openFaults' => $requests()->where('food_safety_impact', true)->whereNotIn('status', RequestStatus::closedValues())->count(),

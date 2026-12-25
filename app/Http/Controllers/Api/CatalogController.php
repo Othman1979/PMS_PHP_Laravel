@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Enums\EquipmentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Models\Equipment;
@@ -36,7 +35,7 @@ class CatalogController extends Controller
     public function equipment(Request $request): JsonResponse
     {
         $q = $request->validate(['q' => ['nullable', 'string', 'max:200']])['q'] ?? null;
-        $items = Equipment::with('department')->where('status', '!=', EquipmentStatus::OutOfService)
+        $items = Equipment::with('department')->inService()
             ->when($q, fn ($query) => $query->where(fn ($match) => $match
                 ->where('code', 'like', "%{$q}%")->orWhere('name', 'like', "%{$q}%")->orWhere('location', 'like', "%{$q}%")),
                 fn ($query) => $query->where('department_id', $request->user()->department_id))

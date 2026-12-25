@@ -52,9 +52,9 @@
     @if ($mr->equipment?->isCalibrationExpired())
         <div class="alert alert-danger"><strong>{{ __('Calibration_Expired') }}:</strong> {{ str_replace('{0}', $mr->equipment->next_calibration_date->format('Y-m-d'), __('CalibrationExpiredNotice')) }}</div>
     @endif
-    @if ($mr->is_temporary_repair && $mr->followUps->isNotEmpty())
+    @if ($mr->followUps->isNotEmpty())
         <div class="alert alert-warning">
-            {{ str_replace('{0}', $mr->permanent_repair_due?->format('Y-m-d') ?? '-', __('TemporaryRepairNote')) }}
+            {{ $mr->permanent_repair_due ? str_replace('{0}', $mr->permanent_repair_due->format('Y-m-d'), __('TemporaryRepairNote')) : __('TemporaryRepair') }}
             @foreach ($mr->followUps as $f)
                 — <a href="{{ route('requests.show', $f) }}">{{ $f->request_number }}</a> {{ $f->status->toBadge() }}
             @endforeach

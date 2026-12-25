@@ -61,7 +61,7 @@
                 @if ($mr->equipment?->food_contact)
                     <div class="form-text mb-1">{{ __('FoodGradeOnlyHint') }}</div>
                 @endif
-                <div id="partsContainer">
+                <div id="partsContainer" data-pick="{{ __('PickPartFromList') }}">
                     @foreach ($partRows as $i => $row)
                         @php $part = $spareParts->find($row['spare_part_id'] ?? null); @endphp
                         <div class="row g-2 mb-1 part-row">
@@ -70,7 +70,7 @@
                                 <input type="text" list="partsList" value="{{ $part ? $partLabel($part) : '' }}" class="form-control form-control-sm part-search" placeholder="{{ __('SearchPartPlaceholder') }}" autocomplete="off">
                             </div>
                             <div class="col-4">
-                                <input name="parts[{{ $i }}][quantity]" value="{{ $row['quantity'] ?? '' }}" type="number" min="0" class="form-control form-control-sm part-qty" placeholder="{{ __('Quantity') }}">
+                                <input name="parts[{{ $i }}][quantity]" value="{{ $row['quantity'] ?? '' }}" type="number" min="1" class="form-control form-control-sm part-qty" placeholder="{{ __('Quantity') }}">
                             </div>
                         </div>
                     @endforeach

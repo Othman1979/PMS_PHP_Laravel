@@ -610,6 +610,7 @@
     "Quick_ConfirmNeeded": "Awaiting your confirmation",
     "DraftRestored": "An unsaved draft was restored.",
     "DiscardDraft": "Discard draft",
+    "PickPartFromList": "Choose the part from the list, or empty this line.",
     "SearchPartPlaceholder": "Search by name or part number…",
     "WorkflowSettings": "Workflow settings",
     "BackupKeep": "Backups to keep",

@@ -16,7 +16,7 @@ class CalibrationReminder
     public function send(): int
     {
         $recipients = User::activeIds(Role::Admin, Role::Coordinator, Role::FoodSafety);
-        $devices = Equipment::query()->measuringDevices()->get()
+        $devices = Equipment::query()->inService()->measuringDevices()->get()
             ->filter(fn (Equipment $equipment) => $equipment->calibrationStatus()->needsAttention());
 
         foreach ($devices as $equipment) {

@@ -19,6 +19,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class SparePartController extends Controller
@@ -68,7 +69,7 @@ class SparePartController extends Controller
     /** Applies only the difference the user typed, so stock used while the form was open is not put back. */
     public function update(Request $request, SparePart $part): RedirectResponse
     {
-        $data = $this->validated($request);
+        $data = $this->validated($request, $part);
 
         DB::transaction(function () use ($request, $part, $data) {
             $part = StockLedger::lock($part->id) ?? abort(404);
@@ -150,10 +151,10 @@ class SparePartController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function validated(Request $request): array
+    private function validated(Request $request, ?SparePart $part = null): array
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:200'],
+            'name' => ['required', 'string', 'max:200', ...($request->input('name') === $part?->name ? [] : [Rule::unique('spare_parts', 'name')->ignore($part)])],
             'part_number' => ['nullable', 'string', 'max:100'],
             'manufacturer' => ['nullable', 'string', 'max:200'],
             'unit' => ['nullable', 'string', 'max:30'],

@@ -138,7 +138,7 @@ class EquipmentController extends Controller
     {
         $data = $request->validate([
             'calibrated_at' => ['required', 'date', 'before_or_equal:'.today()->toDateString()],
-            'next_due_date' => ['nullable', 'date', 'after:calibrated_at'],
+            'next_due_date' => [Rule::requiredIf(! $equipment->calibration_interval_days && $request->input('result') !== CalibrationResult::Fail->value), 'nullable', 'date', 'after:calibrated_at'],
             'result' => ['required', Rule::enum(CalibrationResult::class)],
             'provider' => ['nullable', 'string', 'max:200'],
             'certificate_number' => ['nullable', 'string', 'max:100'],
@@ -149,8 +149,8 @@ class EquipmentController extends Controller
         $calibratedAt = Carbon::parse($data['calibrated_at']);
         $nextDue = match (true) {
             isset($data['next_due_date']) => Carbon::parse($data['next_due_date']),
-            (bool) $equipment->calibration_interval_days => $calibratedAt->copy()->addDays($equipment->calibration_interval_days),
-            default => null,
+            $data['result'] === CalibrationResult::Fail->value => $calibratedAt,
+            default => $calibratedAt->copy()->addDays($equipment->calibration_interval_days),
         };
         $certificateUrl = $this->files->url($request->file('certificate'), 'calibration');
 
@@ -171,7 +171,7 @@ class EquipmentController extends Controller
                 ]));
             }
         });
-        ActivityLog::record('equipment_calibrated', $equipment, $equipment->code.' — '.$data['result'].' → '.($nextDue?->toDateString() ?? '-'));
+        ActivityLog::record('equipment_calibrated', $equipment, $equipment->code.' — '.$data['result'].' → '.$nextDue->toDateString());
 
         return redirect()->route('equipment.show', $equipment)->with('ok', __('CalibrationRecorded'));
     }

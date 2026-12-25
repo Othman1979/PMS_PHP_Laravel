@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Requests;
 
-use App\Enums\EquipmentStatus;
 use App\Enums\RequestStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Department;
@@ -29,7 +28,7 @@ class QuickRequestController extends Controller
             return redirect()->route('quick.show', $exact->code);
         }
 
-        $equipment = Equipment::with('department')->where('status', '!=', EquipmentStatus::OutOfService);
+        $equipment = Equipment::with('department')->inService();
         $results = match (true) {
             $q !== '' => $equipment->where(fn ($match) => $match->where('name', 'like', "%{$q}%")->orWhere('code', 'like', "%{$q}%")->orWhere('location', 'like', "%{$q}%"))
                 ->orderBy('code')->take(30)->get(),

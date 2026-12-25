@@ -12,10 +12,15 @@
         stock.textContent = part ? inStock + ': ' + part.quantity + (withoutPrice ? ' — ' + priceMissing : '') : '';
         stock.classList.toggle('text-danger', withoutPrice);
         stock.classList.toggle('text-muted', !withoutPrice);
-        if (!part) return;
-        field('number').value ||= part.partNumber || '';
-        field('unit').value ||= part.unit || '';
-        if (!parseFloat(field('price').value)) field('price').value = part.unitCost;
+        fill(field('number'), part?.partNumber);
+        fill(field('unit'), part?.unit);
+        fill(field('price'), part?.unitCost);
+    }
+
+    /* Replaces what an earlier part filled in, and never what someone typed. */
+    function fill(input, value) {
+        if (input.value && Number(input.value) !== 0 && input.value !== input.dataset.filled) return;
+        input.value = input.dataset.filled = value || '';
     }
 
     items.addEventListener('input', e => {
@@ -33,6 +38,7 @@
             input.name = renumber(input.name);
             if (input.id) input.id = renumber(input.id);
             input.value = input.classList.contains('part-qty') ? '1' : '';
+            delete input.dataset.filled;
         });
         items.appendChild(row);
         fillFromPart(row);

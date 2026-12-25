@@ -42,7 +42,8 @@ class PreventiveMaintenancePlan extends Model
     #[Scope]
     protected function due(Builder $query): void
     {
-        $query->where('is_active', true)->whereDate('next_due_date', '<=', today());
+        $query->where('is_active', true)->whereDate('next_due_date', '<=', today())
+            ->whereHas('equipment', fn (Builder $equipment) => $equipment->inService());
     }
 
     public function equipment(): BelongsTo

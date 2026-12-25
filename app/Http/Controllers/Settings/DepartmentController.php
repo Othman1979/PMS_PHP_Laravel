@@ -8,6 +8,7 @@ use App\Models\Department;
 use App\Models\MaintenanceRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class DepartmentController extends Controller
@@ -45,7 +46,7 @@ class DepartmentController extends Controller
 
     public function update(Request $request, Department $department): RedirectResponse
     {
-        $department->update($this->validated($request));
+        $department->update($this->validated($request, $department));
 
         return redirect()->route('departments.index')->with('ok', 'Saved');
     }
@@ -66,14 +67,16 @@ class DepartmentController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function validated(Request $request): array
+    private function validated(Request $request, ?Department $department = null): array
     {
+        $branchId = $request->integer('branch_id') ?: Branch::query()->ordered()->value('id');
+        $isFree = Rule::unique('departments')->where('branch_id', $branchId)->ignore($department);
         $data = $request->validate([
-            'name_en' => ['required', 'string', 'max:100'],
-            'name_ar' => ['required', 'string', 'max:100'],
+            'name_en' => ['required', 'string', 'max:100', $isFree],
+            'name_ar' => ['required', 'string', 'max:100', $isFree],
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
         ]);
-        $data['branch_id'] ??= Branch::query()->ordered()->value('id');
+        $data['branch_id'] = $branchId;
         $data['is_active'] = $request->boolean('is_active');
 
         return $data;

@@ -64,6 +64,7 @@ class PurchaseRequestController extends Controller
         $data = $request->validate([
             'reason' => ['nullable', 'string', 'max:1000'],
             ...self::ITEM_RULES,
+            'items.*.quantity' => ['required_with:items.*.part_name', ...self::ITEM_RULES['items.*.quantity']],
             'items.*.estimated_unit_price' => ['nullable', 'numeric', 'min:0'],
         ]);
         $parts = SparePart::query()->whereKey(array_filter(array_column($data['items'], 'spare_part_id')))->get()->keyBy('id');

@@ -129,6 +129,8 @@ return [
         'note' => 'الملاحظة',
         'notes' => 'الملاحظات',
         'parts' => 'القطع',
+        'parts.*.quantity' => 'الكمية',
+        'parts.*.spare_part_id' => 'قطعة الغيار',
         'password' => 'كلمة المرور',
         'permanent_repair_due' => 'موعد الإصلاح الدائم',
         'phone' => 'الهاتف',

@@ -71,9 +71,9 @@ trait CompletesRequests
 
             $request->fill([
                 'resolution_notes' => $resolution,
-                'technician_notes' => $technicianNotes,
+                'technician_notes' => $technicianNotes ?? $request->technician_notes,
                 'fault_type_id' => $faultTypeId ?? $request->fault_type_id,
-                'fault_cause_id' => $faultCauseId,
+                'fault_cause_id' => $faultCauseId ?? $request->fault_cause_id,
                 'repair_action_id' => $repairActionId,
                 'cost_labor' => (float) $request->cost_labor + $laborCost,
                 'cost_parts' => (float) $request->partsUsed()->selectRaw('coalesce(sum(quantity * unit_cost_at_use), 0) as total')->value('total'),
@@ -141,6 +141,9 @@ trait CompletesRequests
         $equipment?->fill(['last_maintenance_date' => today()]);
         if ($temporaryRepair && $equipment?->status === EquipmentStatus::Working) {
             $equipment->status = EquipmentStatus::WorkingWithIssues;
+        } elseif (! $temporaryRepair && $request->follow_up_of_id !== null && $equipment?->status === EquipmentStatus::WorkingWithIssues
+            && ! $equipment->requiresCommissioning() && ! $this->awaitsAnotherPermanentRepair($request)) {
+            $equipment->status = EquipmentStatus::Working;
         }
 
         $plan = $request->is_preventive ? $request->plan : null;
@@ -154,9 +157,18 @@ trait CompletesRequests
         $equipment?->save();
     }
 
+    private function awaitsAnotherPermanentRepair(MaintenanceRequest $request): bool
+    {
+        return MaintenanceRequest::query()->whereKeyNot($request->id)->where('equipment_id', $request->equipment_id)
+            ->whereNotNull('follow_up_of_id')->whereNotIn('status', RequestStatus::closedValues())->exists();
+    }
+
+    /** Repairing temporarily again moves the date of the follow-up that is still open. */
     private function fileFollowUp(MaintenanceRequest $request, User $by, Carbon $due): void
     {
-        $this->create(
+        $dueAt = $due->copy()->endOfDay();
+        $open = $request->followUps()->whereNotIn('status', RequestStatus::closedValues())->first();
+        $open?->update(['due_at' => $dueAt, 'escalated_at' => null]) ?? $this->create(
             $by,
             $request->equipment,
             $request->department_id,
@@ -165,7 +177,7 @@ trait CompletesRequests
             faultTypeId: $request->fault_type_id,
             foodSafetyImpact: $request->food_safety_impact,
             followUpOfId: $request->id,
-            dueAt: $due->copy()->endOfDay(),
+            dueAt: $dueAt,
             location: $request->location,
         );
         $this->notifier->repairedTemporarily($request, $by);

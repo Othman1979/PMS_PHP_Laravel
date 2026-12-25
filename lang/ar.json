@@ -610,6 +610,7 @@
     "Quick_ConfirmNeeded": "بانتظار تأكيدك",
     "DraftRestored": "تم استرجاع مسودة لم تُحفظ سابقاً.",
     "DiscardDraft": "تجاهل المسودة",
+    "PickPartFromList": "اختر القطعة من القائمة، أو أفرغ هذا السطر.",
     "SearchPartPlaceholder": "ابحث بالاسم أو رقم القطعة…",
     "WorkflowSettings": "إعدادات سير العمل",
     "BackupKeep": "عدد النسخ الاحتياطية المحفوظة",

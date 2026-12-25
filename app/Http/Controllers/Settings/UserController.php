@@ -57,11 +57,16 @@ class UserController extends Controller
             unset($data['password']);
         }
         $groups = Arr::pull($data, 'groups', []) ?? [];
+        $defaultGroup = fn (): array => array_filter([UserGroup::defaultFor($user->role)?->id]);
+        $oldDefault = $defaultGroup();
         $user->update($data);
-        if ($user->is($request->user()) && $groups === []) {
-            $groups = $user->groups()->pluck('user_groups.id')->all();
+        if ($user->wasChanged('role')) {
+            $groups = [...array_diff($groups, $oldDefault), ...$defaultGroup()];
         }
-        $changes = $user->groups()->sync($groups);
+        if ($groups === []) {
+            $groups = $user->is($request->user()) ? $user->groups()->pluck('user_groups.id')->all() : $defaultGroup();
+        }
+        $changes = $user->groups()->sync(array_unique($groups));
         $user->forgetPermissions();
         $groupsChanged = $changes['attached'] !== [] || $changes['detached'] !== [];
         ActivityLog::record('user_updated', $user, $user->username.' ('.$user->role->value.')'.($groupsChanged ? ' '.__('Groups').': '.$this->groupNames($user) : ''));

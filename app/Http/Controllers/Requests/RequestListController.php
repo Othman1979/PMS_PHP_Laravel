@@ -103,6 +103,8 @@ class RequestListController extends Controller
         $given = array_filter($request->only(self::FILTER_KEYS), fn (mixed $value) => is_string($value) && $value !== '');
         $saved = $request->session()->get($key, []);
         if ($saved !== [] && ! $request->hasAny([...self::FILTER_KEYS, 'page']) && ! $request->boolean('all')) {
+            $request->session()->reflash();
+
             return redirect()->route('requests.index', $saved);
         }
         $request->session()->put($key, $given);

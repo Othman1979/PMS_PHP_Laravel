@@ -135,6 +135,12 @@ class Equipment extends Model
     }
 
     #[Scope]
+    protected function inService(Builder $query): void
+    {
+        $query->where('status', '!=', EquipmentStatus::OutOfService);
+    }
+
+    #[Scope]
     protected function measuringDevices(Builder $query): void
     {
         $query->where('is_measuring_device', true);
