@@ -10,19 +10,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cmms.maintenance.design.Lang
+import com.cmms.maintenance.design.i18n.Lang
 
-// CMMS web design tokens (public/css/site.css)
 val CmmsPrimary = Color(0xFF1C2B45)
-val CmmsPrimaryDark = Color(0xFF121D31)
 val CmmsPrimaryLight = Color(0xFFE9EDF3)
 val CmmsBackground = Color(0xFFF5F4F0)
 val CmmsSurface = Color(0xFFFFFFFF)
-val CmmsPane = Color(0xFFECEBE6)
 val CmmsBorder = Color(0xFFE3E1DB)
 val CmmsControlBorder = Color(0xFFD2D0C9)
 val CmmsText = Color(0xFF141A24)
@@ -35,8 +32,10 @@ val CmmsInfo = Color(0xFF0DCAF0)
 val CmmsDark = Color(0xFF212529)
 val CmmsSecondary = Color(0xFF6C757D)
 val CmmsLight = Color(0xFFF8F9FA)
-val CmmsPrimarySubtle = Color(0xFFE9EDF3)
 val CmmsPrimaryEmphasis = Color(0xFF121D31)
+
+val ControlShape = RoundedCornerShape(6.dp)
+val CardShape = RoundedCornerShape(8.dp)
 
 private val CmmsColorScheme = lightColorScheme(
     primary = CmmsPrimary,
@@ -57,9 +56,9 @@ private val CmmsColorScheme = lightColorScheme(
 
 private val CmmsShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(8.dp),
+    small = ControlShape,
+    medium = CardShape,
+    large = CardShape,
 )
 
 private val CmmsTypography = Typography(
@@ -80,7 +79,7 @@ fun CmmsTheme(content: @Composable () -> Unit) {
         typography = CmmsTypography,
     ) {
         CompositionLocalProvider(
-            LocalLayoutDirection provides Lang.layoutDirection,
+            LocalLayoutDirection provides if (Lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             content = content,
         )
     }
