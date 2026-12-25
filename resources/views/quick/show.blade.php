@@ -112,7 +112,7 @@
             </label>
         </section>
 
-        <button type="submit" class="btn btn-primary quick-send" id="sendBtn">{{ __('Quick_Send') }}</button>
+        <button type="submit" class="btn btn-primary quick-send" id="sendBtn" autocomplete="off">{{ __('Quick_Send') }}</button>
     </form>
 
     <x-slot:scripts>
@@ -138,11 +138,12 @@
                     preview.classList.toggle('d-none', !photo);
                 });
                 const hasOpen = @js($openRequests->isNotEmpty());
+                const send = document.getElementById('sendBtn');
                 document.getElementById('quickForm').addEventListener('submit', e => {
                     if (hasOpen && !confirm(@js(__('Quick_DuplicateConfirm')))) { e.preventDefault(); return; }
-                    const b = document.getElementById('sendBtn');
-                    setTimeout(() => { b.disabled = true; }, 0);
+                    setTimeout(() => { send.disabled = true; }, 0);
                 });
+                window.addEventListener('pageshow', e => { if (e.persisted) send.disabled = false; });
             })();
         </script>
     </x-slot:scripts>

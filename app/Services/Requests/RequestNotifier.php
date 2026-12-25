@@ -16,11 +16,11 @@ class RequestNotifier
 {
     public function __construct(private WebPushService $push) {}
 
-    public function created(MaintenanceRequest $request): void
+    public function created(MaintenanceRequest $request, ?User $by): void
     {
         RequestChanged::dispatch($request, true);
 
-        $people = $this->involved($request, $request->created_by_id);
+        $people = $this->involved($request, $by?->id);
         $this->send($request, $people->filter(fn (User $user) => $user->hasRole(Role::Admin, Role::Coordinator)), 'Push_NewRequestTitle', withPriority: true);
         if ($request->food_safety_impact) {
             $this->send($request, $people->filter(fn (User $user) => $user->isFoodSafety()), 'Push_FoodSafetyTitle', withPriority: true);

@@ -4,7 +4,9 @@ namespace App\Reports;
 
 use App\Models\MaintenanceRequest;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -83,6 +85,21 @@ abstract class Report
     {
         return $filters->requests()->toBase()->get(['id', 'status', 'priority_id', 'department_id', 'equipment_id', 'fault_type_id', 'fault_cause_id',
             'assigned_technician_id', 'is_preventive', 'created_at', 'started_at', 'completed_at', DB::raw('cost_labor + cost_parts as cost')]);
+    }
+
+    /**
+     * id => value of the records that occur in the rows, so each is worked out once and not once per row.
+     *
+     * @param  Builder<covariant Model>  $records
+     * @param  Collection<int, int|null>  $ids
+     * @param  Closure(Model): mixed  $value
+     * @return array<int, mixed>
+     */
+    protected function lookUp(Builder $records, Collection $ids, Closure $value): array
+    {
+        return $records->whereKey($ids->filter()->unique()->values()->all())->get()
+            ->mapWithKeys(fn (Model $record) => [$record->getKey() => $value($record)])
+            ->all();
     }
 
     /**

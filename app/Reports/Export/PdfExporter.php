@@ -28,12 +28,28 @@ class PdfExporter
         $pdf = $this->document($rtl);
         $pdf->SetTitle($report->title());
         $pdf->SetHTMLFooter('<div style="text-align:center;font-size:8pt;color:#616161">'.e(Branding::name()).' — '.__('Page').' {PAGENO} / {nbpg}</div>');
-        $pdf->WriteHTML($view->render());
+        $html = $view->render();
+        $this->allowLongHtml($html);
+        $pdf->WriteHTML($html);
 
         return response($pdf->Output('', 'S'), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$report->fileName('pdf').'"',
         ]);
+    }
+
+    /** Long reports: mPDF needs about 80 ms and 0.3 MB per row, and refuses HTML longer than the backtrack limit. */
+    private function allowLongHtml(string $html): void
+    {
+        ini_set('pcre.backtrack_limit', (string) max((int) ini_get('pcre.backtrack_limit'), strlen($html) * 2));
+        $memory = ini_parse_quantity(ini_get('memory_limit'));
+        if ($memory !== -1 && $memory < ini_parse_quantity('1G')) {
+            ini_set('memory_limit', '1G');
+        }
+        $seconds = (int) ini_get('max_execution_time');
+        if ($seconds > 0 && $seconds < 300 && function_exists('set_time_limit')) {
+            set_time_limit(300);
+        }
     }
 
     private function document(bool $rtl): Mpdf

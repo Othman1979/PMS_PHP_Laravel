@@ -43,7 +43,7 @@
         stop();
         let code = encodeURIComponent(text.trim());
         try {
-            code = new URL(text, location.origin).pathname.match(/\/r\/([^/]+)$/)?.[1] ?? code;
+            code = new URL(text, location.origin).pathname.match(/\/r\/(.+)$/)?.[1] ?? code;
         } catch { /* a plain equipment code, not an address */ }
         location.href = target.replace('CODE', code);
     }

@@ -34,7 +34,7 @@ fun LoginScreen(onLogin: (LoginResult.Ok) -> Unit) {
     val scope = rememberCoroutineScope()
 
     fun submit() {
-        if (username.isBlank() || password.isBlank()) return
+        if (busy || username.isBlank() || password.isBlank()) return
         busy = true
         scope.launch {
             when (val result = Api.login(server, username.trim(), password)) {

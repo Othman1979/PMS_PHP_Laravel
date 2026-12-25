@@ -52,7 +52,7 @@
                 <label for="lh">{{ __('LabelHeightMm') }}</label><input id="lh" type="number" min="15" max="200" class="form-control form-control-sm" value="50">
             </span>
         </span>
-        <a class="btn btn-outline-light btn-sm" href="javascript:history.back()">{{ __('Back') }}</a>
+        <a class="btn btn-outline-light btn-sm" href="{{ route('equipment.index') }}">{{ __('Back') }}</a>
         <span class="hint"><span id="hint">{{ __('QrHint') }}</span> {{ __('LabelsPickHint') }}</span>
     </div>
     @foreach ($groups as $departmentId => $items)

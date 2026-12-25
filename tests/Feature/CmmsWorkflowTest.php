@@ -95,6 +95,28 @@ class CmmsWorkflowTest extends TestCase
             ]);
     }
 
+    public function test_upload_user_name_and_purchase_line_errors_are_arabic(): void
+    {
+        $this->actingAs($this->user('admin'))->withUnencryptedCookie('cmms_locale', 'ar');
+
+        $this->post(route('users.store'), ['username' => 'ahmad ali'])
+            ->assertSessionHasErrors(['username' => 'يجب ألا يحتوي اسم المستخدم إلا على أحرف وأرقام وشرطات (- و _) من دون مسافات.']);
+        $this->post(route('purchases.store'), ['items' => [['part_name' => 'Filter', 'quantity' => 1000001]]])
+            ->assertSessionHasErrors(['items.0.quantity' => 'يجب ألا تزيد قيمة الكمية عن 1000000.']);
+        $this->post(route('equipment.calibrate', Equipment::where('code', 'EQ-FRZ-001')->firstOrFail()), [
+            'calibrated_at' => today()->toDateString(), 'result' => 'Pass', 'certificate' => UploadedFile::fake()->create('certificate.zip', 5),
+        ])->assertSessionHasErrors(['certificate' => 'يجب أن يكون الشهادة ملفاً من نوع: '.implode(', ', config('cmms.upload_extensions')).'.']);
+    }
+
+    public function test_every_lookup_page_has_its_explanation_translated(): void
+    {
+        $this->actingAs($this->user('admin'));
+
+        foreach (['priorities', 'fault-types', 'fault-causes', 'repair-actions', 'postpone-reasons'] as $page) {
+            $this->get('/'.$page)->assertOk()->assertDontSee('_Hint');
+        }
+    }
+
     public function test_full_request_lifecycle_issues_parts_from_stock(): void
     {
         $mr = $this->newRequest();

@@ -142,7 +142,7 @@ internal fun UrgencyStep(
 
 @Composable
 internal fun FaultTypeStep(faultTypes: List<CatalogOption>, selectedId: Int?, onSelect: (Int?) -> Unit) {
-    StepCard(3, "${s("Quick_StepFaultType")} ${s("Optional")}") {
+    StepCard(3, "${s("FaultType")} ${s("Optional")}") {
         faultTypes.forEach { type ->
             val selected = type.id == selectedId
             SelectChip(type.label, selected) { onSelect(if (selected) null else type.id) }

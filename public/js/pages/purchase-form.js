@@ -28,6 +28,7 @@
         const row = items.querySelector('.item-row').cloneNode(true);
         row.querySelectorAll('label').forEach(label => { label.htmlFor = renumber(label.htmlFor); });
         row.querySelectorAll('.is-invalid').forEach(input => input.classList.remove('is-invalid'));
+        row.querySelectorAll('span.text-danger').forEach(error => error.remove());
         row.querySelectorAll('input').forEach(input => {
             input.name = renumber(input.name);
             if (input.id) input.id = renumber(input.id);

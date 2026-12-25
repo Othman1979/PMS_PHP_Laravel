@@ -86,7 +86,9 @@ object Api {
 
     fun equipmentCode(query: String): String {
         val text = query.trim()
-        return if ("://" in text) Uri.parse(text).lastPathSegment.orEmpty() else text
+        if ("://" !in text) return text
+        val path = Uri.parse(text).path.orEmpty().trimEnd('/')
+        return path.substringAfter("/r/", missingDelimiterValue = path.substringAfterLast('/'))
     }
 
     suspend fun request(id: Int): CmmsRequest = Http.get("/api/requests/$id").readRequest()

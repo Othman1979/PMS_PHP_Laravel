@@ -4,9 +4,12 @@ namespace Tests\Feature;
 
 use App\Enums\PmStrategy;
 use App\Enums\RequestStatus;
+use App\Enums\Role;
 use App\Models\Equipment;
 use App\Models\MaintenanceRequest;
 use App\Models\PreventiveMaintenancePlan;
+use App\Models\User;
+use App\Models\UserNotification;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Database\Events\QueryExecuted;
@@ -31,6 +34,33 @@ class PreventiveMaintenanceGenerationTest extends TestCase
     private function generate(): void
     {
         $this->artisan('cmms:generate-pm')->assertSuccessful();
+    }
+
+    public function test_every_admin_and_coordinator_hears_about_a_generated_request(): void
+    {
+        User::query()->update(['locale' => 'en']);
+
+        $this->generate();
+
+        $request = MaintenanceRequest::query()->sole();
+        $told = UserNotification::query()->where('tag', 'request-'.$request->id)
+            ->where('title', 'like', '%'.__('Push_NewRequestTitle', [], 'en').'%')->pluck('user_id')->all();
+        $this->assertEqualsCanonicalizing(User::activeIds(Role::Admin, Role::Coordinator), $told);
+        $this->assertContains($request->created_by_id, $told);
+    }
+
+    public function test_the_admin_who_presses_generate_is_not_told_about_the_new_request(): void
+    {
+        User::query()->update(['locale' => 'en']);
+        $admin = User::where('username', 'admin')->firstOrFail();
+
+        $this->actingAs($admin)->post('/pm/generate')->assertRedirect();
+
+        $request = MaintenanceRequest::query()->sole();
+        $told = UserNotification::query()->where('tag', 'request-'.$request->id)
+            ->where('title', 'like', '%'.__('Push_NewRequestTitle', [], 'en').'%')->pluck('user_id')->all();
+        $this->assertNotContains($admin->id, $told);
+        $this->assertContains(User::where('username', 'coord')->value('id'), $told);
     }
 
     public function test_an_unconfirmed_completion_does_not_stop_the_plan(): void

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\CalibrationResult;
+use App\Enums\EquipmentCategory;
 use App\Enums\Permission;
 use App\Enums\RequestStatus;
 use App\Enums\Role;
@@ -14,6 +15,7 @@ use App\Models\Priority;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Models\UserGroupPermission;
 use App\Reports\EquipmentCostReport;
 use App\Reports\ReportFilters;
 use App\Services\Equipment\QrCodeService;
@@ -25,6 +27,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Tests\TestCase;
 
 class BackofficeFixesTest extends TestCase
@@ -219,5 +222,32 @@ class BackofficeFixesTest extends TestCase
         $this->assertCount(1, $rows);
         $this->assertSame(1.0, $rows[0]['department_share']);
         $this->assertSame(EquipmentCostReport::VERDICT_OK, $rows[0]['verdict_code']);
+    }
+
+    public function test_a_photo_that_cannot_be_stored_is_refused(): void
+    {
+        $this->app->usePublicPath($this->publicPath);
+
+        $this->actingAs($this->user('admin'))->post(route('equipment.store'), [
+            'name' => 'Ice Machine', 'category' => EquipmentCategory::Refrigeration->value, 'department_id' => Department::value('id'),
+            'status' => 'Working', 'photo' => UploadedFile::fake()->create('photo.bmp', 10, 'image/bmp'),
+        ])->assertSessionHasErrors('photo');
+
+        $this->assertDatabaseMissing('equipment', ['name' => 'Ice Machine']);
+    }
+
+    public function test_a_failed_save_keeps_the_permissions_the_group_had(): void
+    {
+        $group = UserGroup::defaultFor(Role::Coordinator);
+        $before = $group->permissionValues();
+        UserGroupPermission::creating(fn () => throw new RuntimeException('connection lost'));
+
+        try {
+            $group->syncPermissions([Permission::ReportsView->value]);
+        } catch (RuntimeException) {
+        }
+
+        $this->assertNotSame([], $before);
+        $this->assertEqualsCanonicalizing($before, $group->fresh()->permissionValues());
     }
 }

@@ -1,3 +1,8 @@
+@php
+    $doneLink = \App\Support\RowLinks::to('pm.done');
+    $editLink = \App\Support\RowLinks::to('pm.edit');
+    $destroyLink = \App\Support\RowLinks::to('pm.destroy');
+@endphp
 <x-layouts.app :title="__('PMPlans')">
     <x-page-header :title="__('PMPlans')" class="flex-wrap gap-2">
         <div>
@@ -41,9 +46,9 @@
                         <td>{{ $p->checklist?->localized_name }}</td>
                         <td><span @class(['badge', 'bg-success' => $p->is_active, 'bg-secondary' => ! $p->is_active])>{{ $p->is_active ? __('Active') : __('Inactive') }}</span></td>
                         <td class="text-nowrap">
-                            <button form="doneForm" formaction="{{ route('pm.done', $p) }}" class="btn btn-sm btn-outline-success" title="{{ __('MarkDone') }}">✓</button>
-                            <a class="btn btn-sm btn-outline-secondary" href="{{ route('pm.edit', $p) }}">{{ __('Edit') }}</a>
-                            <button form="deleteForm" formaction="{{ route('pm.destroy', $p) }}" class="btn btn-sm btn-outline-danger">{{ __('Delete') }}</button>
+                            <button form="doneForm" formaction="{{ $doneLink($p->id) }}" class="btn btn-sm btn-outline-success" title="{{ __('MarkDone') }}">✓</button>
+                            <a class="btn btn-sm btn-outline-secondary" href="{{ $editLink($p->id) }}">{{ __('Edit') }}</a>
+                            <button form="deleteForm" formaction="{{ $destroyLink($p->id) }}" class="btn btn-sm btn-outline-danger">{{ __('Delete') }}</button>
                         </td>
                     </tr>
                 @empty

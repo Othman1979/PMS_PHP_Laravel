@@ -105,7 +105,8 @@
                     <div class="card-body">
                         <form action="{{ route('requests.comment', $mr) }}" method="post">
                             @csrf
-                            <textarea name="note" class="form-control mb-2" rows="2" required maxlength="1000" placeholder="{{ __('CommentPlaceholder') }}"></textarea>
+                            <input type="hidden" name="sent_from" value="comment">
+                            <textarea name="note" class="form-control mb-2" rows="2" required maxlength="1000" placeholder="{{ __('CommentPlaceholder') }}">{{ old('sent_from') === 'comment' ? old('note') : '' }}</textarea>
                             <button class="btn btn-outline-primary">{{ __('AddComment') }}</button>
                         </form>
                     </div>

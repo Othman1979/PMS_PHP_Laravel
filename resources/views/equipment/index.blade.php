@@ -1,4 +1,10 @@
-@php $canManage = auth()->user()->can(\App\Enums\Permission::EquipmentManage); @endphp
+@php
+    $canManage = auth()->user()->can(\App\Enums\Permission::EquipmentManage);
+    $showLink = \App\Support\RowLinks::to('equipment.show');
+    $editLink = \App\Support\RowLinks::to('equipment.edit');
+    $departmentNames = $equipment->pluck('department')->filter()->unique('id')->mapWithKeys(fn ($d) => [$d->id => $d->localized_name]);
+    $categoryLabels = \App\Enums\EquipmentCategory::options();
+@endphp
 <x-layouts.app :title="__('EquipmentRegistry')">
     <x-page-header :title="__('EquipmentRegistry')" class="flex-wrap gap-2">
         @if ($canManage)
@@ -53,13 +59,13 @@
                             <td class="label-check"><input type="checkbox" class="form-check-input" name="ids[]" value="{{ $e->id }}" form="labelsForm" aria-label="{{ $e->code }}"></td>
                         @endif
                         <td class="text-nowrap"><code>{{ $e->code }}</code>@if ($e->label_printed_at) <span class="badge text-bg-light border" title="{{ __('LabelPrintedOn', ['date' => $e->label_printed_at->format('Y-m-d')]) }}">QR ✓</span>@endif</td>
-                        <td><a href="{{ $show = route('equipment.show', $e) }}">{{ $e->name }}</a></td>
-                        <td>{{ $e->category->label() }}</td>
-                        <td>{{ $e->department?->localized_name }}</td>
+                        <td><a href="{{ $show = $showLink($e->id) }}">{{ $e->name }}</a></td>
+                        <td>{{ $categoryLabels[$e->category->value] }}</td>
+                        <td>{{ $departmentNames[$e->department_id] ?? '' }}</td>
                         <td>{{ $e->location }}</td>
                         <td>
                             {{ $e->status->toBadge() }}
-                            @if ($e->isFoodSafetyRelevant() || $e->is_measuring_device)<x-food-safety-badges :equipment="$e" />@endif
+                            @if ($e->isFoodSafetyRelevant() || $e->is_measuring_device)@include('equipment._food-safety-badges', ['equipment' => $e])@endif
                         </td>
                         <td>
                             @if ($e->isUnderWarranty())
@@ -74,7 +80,7 @@
                         <td class="text-nowrap">
                             <a class="btn btn-sm btn-outline-primary" href="{{ $show }}">{{ __('View') }}</a>
                             @if ($canManage)
-                                <a class="btn btn-sm btn-outline-secondary" href="{{ route('equipment.edit', $e) }}">{{ __('Edit') }}</a>
+                                <a class="btn btn-sm btn-outline-secondary" href="{{ $editLink($e->id) }}">{{ __('Edit') }}</a>
                             @endif
                         </td>
                     </tr>

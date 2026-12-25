@@ -71,7 +71,7 @@
                     <div class="card-body">
                         <form method="post" action="{{ route('purchases.approve', $pr) }}">
                             @csrf
-                            <textarea name="note" class="form-control mb-2" rows="2" placeholder="{{ __('DecisionNote') }}"></textarea>
+                            <textarea name="note" class="form-control mb-2" rows="2" maxlength="1000" placeholder="{{ __('DecisionNote') }}">{{ old('note') }}</textarea>
                             <div class="d-flex gap-2">
                                 <button class="btn btn-success btn-lg flex-fill">{{ __('Approve') }}</button>
                                 <button class="btn btn-outline-danger btn-lg flex-fill" formaction="{{ route('purchases.reject', $pr) }}">{{ __('Reject') }}</button>

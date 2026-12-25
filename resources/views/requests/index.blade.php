@@ -4,7 +4,7 @@
     $bulk = $user->canManage();
     $channel = $user->canWatchAllRequests() ? 'staff' : 'department.'.$user->department_id;
     $tabBase = collect($filters)->except(['status', 'overdue', 'food_safety', 'archived', 'page'])->all();
-    $countable = $createdBy === '' && $search === '';
+    $countable = ! $archived && $createdBy === '' && $search === '';
 @endphp
 <x-layouts.app :title="__('Requests')">
     <x-page-header :$title data-live-reload="{{ $channel }}" data-live-self="*">

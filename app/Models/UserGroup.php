@@ -4,14 +4,18 @@ namespace App\Models;
 
 use App\Enums\Permission;
 use App\Enums\Role;
+use App\Models\Concerns\HasLocalizedName;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 #[Fillable(['name_ar', 'name_en', 'description', 'default_for_role'])]
 class UserGroup extends Model
 {
+    use HasLocalizedName;
+
     public static int $version = 0;
 
     protected function casts(): array
@@ -29,13 +33,6 @@ class UserGroup extends Model
         return $this->belongsToMany(User::class)->withTimestamps();
     }
 
-    public function getLocalizedNameAttribute(): string
-    {
-        $name = app()->getLocale() === 'ar' ? $this->name_ar : $this->name_en;
-
-        return $name ?: ($this->name_en ?: $this->name_ar);
-    }
-
     /** @return list<string> */
     public function permissionValues(): array
     {
@@ -46,8 +43,10 @@ class UserGroup extends Model
     public function syncPermissions(array $permissions): void
     {
         $valid = array_values(array_intersect(array_unique($permissions), Permission::values()));
-        $this->permissions()->delete();
-        $this->permissions()->createMany(array_map(fn (string $p) => ['permission' => $p], $valid));
+        DB::transaction(function () use ($valid) {
+            $this->permissions()->delete();
+            $this->permissions()->createMany(array_map(fn (string $p) => ['permission' => $p], $valid));
+        }, attempts: 3);
         static::flushCache();
     }
 

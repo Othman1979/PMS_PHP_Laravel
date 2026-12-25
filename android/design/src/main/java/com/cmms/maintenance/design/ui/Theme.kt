@@ -2,7 +2,6 @@ package com.cmms.maintenance.design.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -54,20 +53,8 @@ private val CmmsColorScheme = lightColorScheme(
     error = CmmsDanger,
 )
 
-private val CmmsShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = ControlShape,
-    medium = CardShape,
-    large = CardShape,
-)
-
 private val CmmsTypography = Typography(
-    headlineSmall = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-    titleSmall = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
     bodyLarge = TextStyle(fontSize = 14.5.sp),
-    bodyMedium = TextStyle(fontSize = 13.5.sp),
-    bodySmall = TextStyle(fontSize = 12.sp),
     labelLarge = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium),
 )
 
@@ -75,7 +62,6 @@ private val CmmsTypography = Typography(
 fun CmmsTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = CmmsColorScheme,
-        shapes = CmmsShapes,
         typography = CmmsTypography,
     ) {
         CompositionLocalProvider(

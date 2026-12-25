@@ -135,14 +135,14 @@
         }
         async function load() {
             const inbox = await getJson(cfg.listUrl);
-            if (!inbox) return;
-            setCount(inbox.unread);
-            list.innerHTML = inbox.items.map(n =>
+            if (inbox) setCount(inbox.unread);
+            else if (list.querySelector('.notif-item')) return;
+            list.innerHTML = (inbox?.items ?? []).map(n =>
                 '<a class="dropdown-item notif-item' + (n.read ? '' : ' unread') + '" href="' + esc(cfg.openUrl.replace('__ID__', n.id)) + '">' +
                 '<div class="fw-semibold text-wrap">' + esc(n.title) + '</div>' +
                 (n.body ? '<div class="small text-muted text-wrap">' + esc(n.body) + '</div>' : '') +
                 '<div class="small text-muted">' + esc(n.ago) + '</div></a>').join('') ||
-                '<div class="dropdown-item-text text-muted small">' + esc(T.none) + '</div>';
+                '<div class="dropdown-item-text text-muted small">' + esc(inbox ? T.none : T.error) + '</div>';
         }
 
         bell.addEventListener('show.bs.dropdown', load);
@@ -152,13 +152,13 @@
             setCount(0);
             list.querySelectorAll('.unread').forEach(el => el.classList.remove('unread'));
         });
+        window.addEventListener('pageshow', e => { if (e.persisted || performance.getEntriesByType('navigation')[0]?.type === 'back_forward') load(); });
         on('user.' + cfg.userId, 'notification', n => {
             load();
             toast(n.title, n.body || '', n.url);
             navigator.vibrate?.(60);
         });
         setInterval(() => { if (!document.hidden && !connected) load(); }, 60000);
-        load();
     }
 
     connect();

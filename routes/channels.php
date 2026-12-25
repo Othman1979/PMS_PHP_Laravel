@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\Role;
-use App\Models\MaintenanceRequest;
 use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
 
@@ -13,5 +12,3 @@ Broadcast::channel('department.{id}', fn (User $user, int $id) => $user->canWatc
 Broadcast::channel('technician.{id}', fn (User $user, int $id) => $user->id === $id || $user->canManage());
 
 Broadcast::channel('user.{id}', fn (User $user, int $id) => $user->id === $id);
-
-Broadcast::channel('request.{id}', fn (User $user, int $id) => MaintenanceRequest::query()->find($id)?->isVisibleTo($user) ?? false);

@@ -112,4 +112,27 @@ class LiveUpdatesTest extends TestCase
             [$this->user('tech1')->id, $this->user('admin')->id, $this->user('foodsafety')->id, $this->user('employee')->id, $this->user('kitchen')->id],
             UserNotification::where('id', '>', $known)->pluck('user_id')->all());
     }
+
+    public function test_live_changes_do_not_add_rows_or_counts_to_the_archive(): void
+    {
+        $this->actingAs($this->user('admin'));
+
+        $this->get(route('requests.index', ['all' => 1]))->assertOk()->assertSee('"canInsert":true');
+        $this->get(route('requests.index', ['archived' => 1]))->assertOk()->assertSee('"canInsert":false')->assertSee('"countDepartments":[]');
+    }
+
+    public function test_the_page_itself_carries_the_unread_count(): void
+    {
+        $this->newRequest();
+        $coordinator = $this->user('coord');
+        $unread = UserNotification::where('user_id', $coordinator->id)->unread()->count();
+        $this->assertGreaterThan(0, $unread);
+
+        $this->actingAs($coordinator)->get(route('requests.index', ['all' => 1]))
+            ->assertSee('<span class="notif-count badge rounded-pill bg-danger">'.$unread.'</span>', false);
+
+        $this->postJson(route('notifications.read-all'))->assertOk();
+        $this->get(route('requests.index', ['all' => 1]))
+            ->assertSee('<span class="notif-count badge rounded-pill bg-danger d-none">0</span>', false);
+    }
 }

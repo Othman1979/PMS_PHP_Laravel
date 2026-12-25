@@ -67,11 +67,23 @@ class PreventiveMaintenancePlan extends Model
 
     public function isOverdue(): bool
     {
-        return $this->is_active && $this->next_due_date->lt(today());
+        return $this->is_active && $this->dueDay() < today()->toDateString();
     }
 
     public function dueSoon(int $days = 7): bool
     {
-        return $this->is_active && ! $this->isOverdue() && $this->next_due_date->lte(today()->addDays($days));
+        if (! $this->is_active) {
+            return false;
+        }
+        $today = today();
+        $due = $this->dueDay();
+
+        return $due >= $today->toDateString() && $due <= $today->addDays($days)->toDateString();
+    }
+
+    /** The due date as Y-m-d text: the date cast builds a new object on every read, too slow for a long list of plans. */
+    private function dueDay(): string
+    {
+        return substr($this->attributes['next_due_date'], 0, 10);
     }
 }

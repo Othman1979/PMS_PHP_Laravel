@@ -29,8 +29,8 @@
                 <div class="card-body border-top">
                     <form action="{{ route('checklists.items.store', $checklist) }}" method="post" class="row g-2">
                         @csrf
-                        <div class="col-md-6"><input name="text_en" class="form-control form-control-sm" dir="ltr" placeholder="{{ __('ItemTextEn') }}" required maxlength="500"></div>
-                        <div class="col-md-5"><input name="text_ar" class="form-control form-control-sm" dir="rtl" placeholder="{{ __('ItemTextAr') }}" required maxlength="500"></div>
+                        <div class="col-md-6"><input name="text_en" value="{{ old('text_en') }}" class="form-control form-control-sm" dir="ltr" placeholder="{{ __('ItemTextEn') }}" required maxlength="500"></div>
+                        <div class="col-md-5"><input name="text_ar" value="{{ old('text_ar') }}" class="form-control form-control-sm" dir="rtl" placeholder="{{ __('ItemTextAr') }}" required maxlength="500"></div>
                         <div class="col-md-1"><button class="btn btn-sm btn-primary w-100">+</button></div>
                     </form>
                 </div>

@@ -53,7 +53,6 @@ Route::middleware('auth')->group(function () {
     Route::controller(PushController::class)->prefix('push')->name('push.')->group(function () {
         Route::get('/public-key', 'publicKey')->name('public-key');
         Route::post('/subscribe', 'subscribe')->name('subscribe');
-        Route::post('/unsubscribe', 'unsubscribe')->name('unsubscribe');
         Route::post('/test', 'test')->name('test');
     });
 

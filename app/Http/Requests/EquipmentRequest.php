@@ -58,7 +58,7 @@ class EquipmentRequest extends FormRequest
             'warranty_provider' => ['nullable', 'exclude_unless:has_warranty,true', 'string', 'max:200'],
             'warranty_number' => ['nullable', 'exclude_unless:has_warranty,true', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:4000'],
-            'photo' => ['nullable', 'image', 'max:'.config('cmms.upload_max_kb')],
+            'photo' => ['nullable', 'image', ...FileUploadService::rules()],
             'manual' => $file,
             'warranty_doc' => $file,
             'food_contact' => ['boolean'],

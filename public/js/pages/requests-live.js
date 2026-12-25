@@ -41,7 +41,7 @@
         const row = document.createElement('tr');
         row.id = 'req-' + d.id;
         row.innerHTML =
-            (bulk ? '<td class="c-check"><input type="checkbox" class="form-check-input row-check" name="ids[]" form="bulkForm" value="' + d.id + '"></td>' : '') +
+            (bulk ? '<td class="c-check"><input type="checkbox" class="form-check-input row-check" name="ids[]" form="bulkForm" value="' + d.id + '" aria-label="' + esc(d.requestNumber) + '"></td>' : '') +
             cell('RequestNumber', '<a href="' + esc(d.detailsUrl) + '">' + esc(d.requestNumber) + '</a>' + (d.foodSafety ? ' <span class="badge bg-danger fs-badge">🛡 ' + esc(t.FoodSafetyShort) + '</span>' : '')) +
             cell('Description', esc(d.description), 'class="text-truncate" style="max-width:260px"') +
             cell('Equipment', esc(d.equipment || '-')) +
@@ -62,6 +62,7 @@
         const updated = t.RequestUpdated + ' — ' + L(d.statusLabel);
         let row = document.getElementById('req-' + d.id);
         if (row && ((filter.status && d.status !== filter.status) || (filter.overdue && !d.overdue) || (filter.foodSafety && !d.foodSafety))) {
+            row.querySelector('.row-check:checked')?.click();
             row.remove();
             announce(updated);
             return;

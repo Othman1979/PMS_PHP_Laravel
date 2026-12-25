@@ -20,7 +20,7 @@
                                         <x-form.check name="remove_logo" :label="__('RemoveLogo')" :switch="false" wrap="" />
                                     </div>
                                 @endif
-                                <x-form.file name="logo" :wrap="false" :hint="__('CompanyLogo_Hint')" accept=".png,.jpg,.jpeg,.webp,.svg" />
+                                <x-form.file name="logo" :wrap="false" :hint="__('CompanyLogo_Hint')" accept=".png,.jpg,.jpeg,.webp" />
                             </div>
                         </div>
                         <button class="btn btn-primary mt-3">{{ __('Save') }}</button>

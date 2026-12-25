@@ -57,7 +57,7 @@
             <form action="{{ route('requests.note', $mr) }}" method="post" class="mb-3">
                 @csrf
                 <label class="form-label" for="progress-note">{{ __('AddNote') }}</label>
-                <textarea id="progress-note" name="note" class="form-control mb-2" rows="3" required placeholder="{{ __('ProgressNotePlaceholder') }}"></textarea>
+                <textarea id="progress-note" name="note" class="form-control mb-2" rows="3" required maxlength="1000" placeholder="{{ __('ProgressNotePlaceholder') }}"></textarea>
                 <button class="btn btn-outline-primary w-100">{{ __('AddNote') }}</button>
             </form>
         @endif
@@ -78,18 +78,22 @@
         @if ($mr->canReopen($user))
             <form action="{{ route('requests.reopen', $mr) }}" method="post" class="row g-2 mb-2">
                 @csrf
-                <div class="col-auto flex-grow-1"><input name="note" class="form-control form-control-sm" placeholder="{{ __('NoteOptional') }}"></div>
+                <div class="col-auto flex-grow-1"><input name="note" class="form-control form-control-sm" maxlength="1000" placeholder="{{ __('NoteOptional') }}"></div>
                 <div class="col-auto"><button class="btn btn-outline-danger btn-sm">{{ __('ReopenRequest') }}</button></div>
             </form>
         @endif
 
         @if ($mr->canCancel($user))
-            @php $cancelRefused = $errors->has('note'); @endphp
+            @php $cancelRefused = old('sent_from') === 'cancel'; @endphp
             <button type="button" class="btn btn-outline-secondary btn-sm mb-2" data-bs-toggle="collapse" data-bs-target="#cancelForm" aria-expanded="{{ $cancelRefused ? 'true' : 'false' }}">{{ __('CancelRequest') }}</button>
             <form action="{{ route('requests.cancel', $mr) }}" method="post" @class(['collapse border rounded p-2 mb-2', 'show' => $cancelRefused]) id="cancelForm">
                 @csrf
+                <input type="hidden" name="sent_from" value="cancel">
                 <label class="form-label small mb-1" for="cancelReason">{{ __('CancelReason') }} <span class="text-danger">*</span></label>
-                <x-form.textarea name="note" id="cancelReason" :wrap="false" rows="2" class="form-control-sm mb-2" required maxlength="1000" placeholder="{{ __('CancelReasonPlaceholder') }}" />
+                <textarea name="note" id="cancelReason" rows="2" @class(['form-control form-control-sm mb-2', 'is-invalid' => $cancelRefused && $errors->has('note')]) required maxlength="1000" placeholder="{{ __('CancelReasonPlaceholder') }}">{{ $cancelRefused ? old('note') : '' }}</textarea>
+                @if ($cancelRefused)
+                    @error('note')<span class="text-danger small">{{ $message }}</span>@enderror
+                @endif
                 <button class="btn btn-danger btn-sm" onclick="return confirm(@js(__('AreYouSure')))">{{ __('ConfirmCancelRequest') }}</button>
             </form>
         @endif

@@ -39,7 +39,7 @@
     @endif
     @can(P::EquipmentCalibrate)
         <div class="card-body border-top">
-            <details {{ $errors->hasAny(['calibrated_at', 'next_due_date', 'result']) ? 'open' : '' }}>
+            <details {{ $errors->hasAny(['calibrated_at', 'next_due_date', 'result', 'provider', 'certificate_number', 'certificate', 'notes']) ? 'open' : '' }}>
                 <summary class="fw-semibold mb-2" style="cursor:pointer">{{ __('RecordCalibration') }}</summary>
                 <form action="{{ route('equipment.calibrate', $equipment) }}" method="post" enctype="multipart/form-data" class="row g-2">
                     @csrf

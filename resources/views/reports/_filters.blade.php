@@ -7,12 +7,12 @@
         @foreach ([
             ['branch_id', 'f_branch', __('Branch'), $branches, 'localized_name', $filters->branchId],
             ['department_id', 'f_department', __('Department'), $departments, 'localized_name', $filters->departmentId],
-            ['equipment_id', 'f_equipment', __('Equipment'), $equipmentList, fn ($e) => $e->code.' — '.$e->name.($e->department ? ' · '.$e->department->localized_name : ''), $filters->equipmentId],
-            ['technician_id', 'f_technician', __('Technician'), $technicians, 'full_name', $filters->technicianId],
+            ['equipment_id', 'f_equipment', __('Equipment'), $equipmentList, null, $filters->equipmentId],
+            ['technician_id', 'f_technician', __('Technician'), $technicians, null, $filters->technicianId],
             ['fault_type_id', 'f_fault_type', __('FaultType'), $faultTypes, 'localized_name', $filters->faultTypeId],
             ['fault_cause_id', 'f_fault_cause', __('FaultCause'), $faultCauses, 'localized_name', $filters->faultCauseId],
             ['state', 'f_state', __('RequestState'), ['open' => __('Open'), 'closed' => __('ClosedRequests')], null, $filters->state],
-            ['spare_part_id', 'f_part', __('SparePart'), $spareParts, 'name', $filters->sparePartId],
+            ['spare_part_id', 'f_part', __('SparePart'), $spareParts, null, $filters->sparePartId],
             ['movement_type', 'f_movement', __('MovementType'), $movementTypes, null, $filters->movementType],
         ] as [$name, $id, $label, $options, $text, $value])
             @if ($filters->has($name))

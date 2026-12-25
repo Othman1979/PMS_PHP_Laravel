@@ -276,7 +276,7 @@ class ReviewFixesTest extends TestCase
         });
     }
 
-    public function test_private_channel_authorization_follows_request_visibility(): void
+    public function test_private_channels_admit_only_their_own_audience(): void
     {
         $mr = $this->newRequest();
         config(['broadcasting.default' => 'reverb']);
@@ -288,10 +288,6 @@ class ReviewFixesTest extends TestCase
         $auth('employee', 'private-staff')->assertForbidden();
         $auth('kitchen', 'private-department.'.$mr->department_id)->assertOk();
         $auth('tech1', 'private-department.'.$mr->department_id)->assertForbidden();
-        $auth('employee', 'private-request.'.$mr->id)->assertOk();
-        $auth('tech2', 'private-request.'.$mr->id)->assertForbidden();
-        $mr->update(['assigned_technician_id' => $this->user('tech2')->id, 'status' => RequestStatus::Assigned]);
-        $auth('tech2', 'private-request.'.$mr->id)->assertOk();
         $auth('tech1', 'private-user.'.$this->user('employee')->id)->assertForbidden();
     }
 }

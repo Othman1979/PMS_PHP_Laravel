@@ -31,6 +31,7 @@
     <div id="toastZone" class="toast-container position-fixed bottom-0 end-0 p-3"></div>
     <x-script src="lib/bootstrap/dist/js/bootstrap.bundle.min.js" />
     <x-script src="js/image-resize.js" />
+    <x-script src="js/submit-once.js" />
     <x-live-scripts />
     {{ $scripts ?? '' }}
     <x-script src="js/combo-select.js" data-empty="{{ __('NoResults') }}" />

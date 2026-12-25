@@ -6,6 +6,7 @@ use App\Enums\CalibrationStatus;
 use App\Enums\EquipmentCategory;
 use App\Enums\EquipmentStatus;
 use App\Enums\RequestStatus;
+use App\Enums\Role;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\FaultCause;
@@ -16,6 +17,7 @@ use App\Models\RepairAction;
 use App\Models\Setting;
 use App\Models\SparePart;
 use App\Models\User;
+use App\Models\UserGroup;
 use App\Models\UserNotification;
 use App\Services\Maintenance\CalibrationReminder;
 use App\Services\RequestWorkflow;
@@ -111,6 +113,25 @@ class FoodSafetyControlsTest extends TestCase
 
         $this->assertFalse($this->requestOn($pos)->food_safety_impact);
         $this->assertTrue($this->requestOn($pos, ['food_safety_impact' => '1'])->food_safety_impact);
+    }
+
+    public function test_a_refused_decision_or_release_is_not_saved(): void
+    {
+        $mr = $this->requestOn($this->oven());
+        $outsider = $this->user('tech3');
+        $outsider->groups()->attach(UserGroup::defaultFor(Role::FoodSafety)->id);
+
+        $this->actingAs($outsider)->get("/requests/{$mr->id}")->assertOk()->assertSee("/requests/{$mr->id}/food-safety", false);
+        $this->post("/requests/{$mr->id}/food-safety", ['food_safety_decision' => 'Discard'])->assertForbidden();
+        $this->assertNull($mr->fresh()->food_safety_decision);
+
+        $this->bringToInProgress($mr);
+        $mr->update(['status' => RequestStatus::Completed, 'completed_at' => now()]);
+        $this->post("/requests/{$mr->id}/release", ['release' => array_fill_keys(MaintenanceRequest::RELEASE_CHECKLIST, '1')])->assertForbidden();
+        $this->assertNull($mr->fresh()->released_at);
+
+        $this->assertDatabaseMissing('activity_logs', ['action' => 'food_safety_decision', 'subject_id' => $mr->id]);
+        $this->assertDatabaseMissing('activity_logs', ['action' => 'request_released', 'subject_id' => $mr->id]);
     }
 
     public function test_food_safety_decision_is_restricted_to_food_safety_roles(): void

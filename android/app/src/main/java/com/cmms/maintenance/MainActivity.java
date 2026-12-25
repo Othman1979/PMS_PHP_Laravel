@@ -1,15 +1,22 @@
 package com.cmms.maintenance;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
 import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
+import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -19,21 +26,27 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import java.util.Arrays;
+
 public class MainActivity extends Activity {
 
     static final String PREFS = "cmms";
     static final String KEY_URL = "server_url";
     static final String EXTRA_OPEN_URL = "open_url";
     static final int REQ_FILE = 1;
-    static final int REQ_STORAGE = 2;
+    static final int REQ_FILE_PERMISSIONS = 2;
     static final int REQ_NOTIFY = 3;
+    private static final int REQ_SCAN = 4;
     private static final int TAPS_TO_CHANGE_SERVER = 5;
     private static final long TAP_GAP_MS = 1200;
+    private static final int SAME_SPOT_SLOPS = 6;
 
+    private SharedPreferences prefs;
     private WebView webView;
     private FileChooser fileChooser;
     private ServerDialogs serverDialogs;
     private NotificationPoller poller;
+    private PermissionRequest scanRequest;
     private long lastTap;
     private int tapCount;
     private float downX;
@@ -42,7 +55,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
         webView = new WebView(this);
         setContentView(webView);
@@ -80,7 +93,6 @@ public class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
@@ -113,17 +125,64 @@ public class MainActivity extends Activity {
                 fileChooser.show(callback, params);
                 return true;
             }
-        });
-        webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
-            if (!openExternally(Uri.parse(url))) {
-                Toast.makeText(this, "No app can open this file", Toast.LENGTH_SHORT).show();
+
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                allowScanner(request);
             }
         });
+        webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) ->
+                download(url, userAgent, contentDisposition, mimeType));
         int touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         webView.setOnTouchListener((view, event) -> {
             countTaps(event, touchSlop);
             return false;
         });
+    }
+
+    // Files under /uploads/ are public. Any other download needs the session cookie, which another app does not have.
+    private void download(String url, String userAgent, String contentDisposition, String mimeType) {
+        Uri uri = Uri.parse(url);
+        if (!URLUtil.isNetworkUrl(url) || String.valueOf(uri.getPath()).startsWith("/uploads/")) {
+            if (!openExternally(uri)) {
+                Toast.makeText(this, "No app can open this file", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        // guessFileName() reads the name only from "attachment"; the PDF export is sent as "inline".
+        String disposition = contentDisposition == null ? null : contentDisposition.replaceFirst("(?i)^inline", "attachment");
+        String name = URLUtil.guessFileName(url, disposition, mimeType);
+        DownloadManager.Request request = new DownloadManager.Request(uri)
+                .setTitle(name)
+                .setMimeType(mimeType)
+                .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url))
+                .addRequestHeader("User-Agent", userAgent)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+            } else {
+                request.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name);
+            }
+            getSystemService(DownloadManager.class).enqueue(request);
+            Toast.makeText(this, "Downloading / جارٍ التنزيل", Toast.LENGTH_SHORT).show();
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "Download failed / تعذر التنزيل", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // The QR scanner of our own pages may use the camera; every other request is refused.
+    private void allowScanner(PermissionRequest request) {
+        String server = Uri.parse(prefs.getString(KEY_URL, "")).getHost();
+        boolean ours = server != null && server.equalsIgnoreCase(request.getOrigin().getHost());
+        if (!ours || !Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+            request.deny();
+        } else if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+        } else {
+            scanRequest = request;
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_SCAN);
+        }
     }
 
     private boolean openExternally(Uri uri) {
@@ -137,6 +196,9 @@ public class MainActivity extends Activity {
 
     private void countTaps(MotionEvent event, int touchSlop) {
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
+            if (Math.hypot(event.getX() - downX, event.getY() - downY) > SAME_SPOT_SLOPS * touchSlop) {
+                tapCount = 0;
+            }
             downX = event.getX();
             downY = event.getY();
         }
@@ -157,8 +219,15 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        if (requestCode == REQ_STORAGE) {
-            fileChooser.onStoragePermission(grantResults);
+        if (requestCode == REQ_FILE_PERMISSIONS) {
+            fileChooser.onPermissionResult();
+        } else if (requestCode == REQ_SCAN && scanRequest != null) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                scanRequest.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            } else {
+                scanRequest.deny();
+            }
+            scanRequest = null;
         }
     }
 

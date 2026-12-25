@@ -11,6 +11,7 @@ use App\Models\FaultType;
 use App\Models\PostponeReason;
 use App\Models\Priority;
 use App\Models\RepairAction;
+use App\Support\Localized;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -43,7 +44,8 @@ class CatalogController extends Controller
 
         return response()->json(['items' => $items->map(fn (Equipment $equipment) => [
             'id' => $equipment->id, 'code' => $equipment->code, 'name' => $equipment->name,
-            'departmentEn' => $equipment->department?->name_en, 'departmentAr' => $equipment->department?->name_ar,
+            'departmentEn' => Localized::in('en', fn () => $equipment->department?->localized_name),
+            'departmentAr' => Localized::in('ar', fn () => $equipment->department?->localized_name),
             'location' => $equipment->location, 'category' => $equipment->category->value,
             'serial' => $equipment->serial_number, 'autoEscalates' => $equipment->autoEscalatesFoodSafety(),
         ])]);
@@ -59,7 +61,13 @@ class CatalogController extends Controller
             'defaultPriorityId' => Priority::default()->id,
             'defaultDepartmentId' => $user->department_id,
             'departments' => Department::active()->ordered()
-                ->when($user->isEmployee() && $user->department_id, fn ($query) => $query->whereKey($user->department_id))->get($names),
+                ->when($user->isEmployee() && $user->department_id, fn ($query) => $query->whereKey($user->department_id))->get()
+                ->map(fn (Department $department) => [
+                    'id' => $department->id,
+                    'en' => Localized::in('en', fn () => $department->localized_name),
+                    'ar' => Localized::in('ar', fn () => $department->localized_name),
+                    'branch' => null,
+                ]),
             'faultTypes' => FaultType::active()->ordered()->get($names),
             'faultCauses' => FaultCause::active()->ordered()->get($names),
             'repairActions' => RepairAction::active()->ordered()->get($names),

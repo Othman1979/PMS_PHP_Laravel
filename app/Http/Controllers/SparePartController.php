@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\StockMovementType;
 use App\Models\ActivityLog;
+use App\Models\Department;
 use App\Models\GoodsReceiptItem;
 use App\Models\PurchaseRequestItem;
 use App\Models\RequestPartUsed;
@@ -20,6 +21,9 @@ use Illuminate\View\View;
 
 class SparePartController extends Controller
 {
+    /** The largest number the quantity columns hold. */
+    private const MAX_QUANTITY = 2147483647;
+
     public function __construct(private readonly FileUploadService $files) {}
 
     public function index(): View
@@ -55,7 +59,7 @@ class SparePartController extends Controller
         $data = $this->validated($request);
 
         DB::transaction(function () use ($request, $part, $data) {
-            $part = StockLedger::lock($part->id);
+            $part = StockLedger::lock($part->id) ?? abort(404);
             $change = $data['quantity'] - ($data['quantity_shown'] ?? $part->quantity);
             $part->update(Arr::except($data, ['quantity', 'quantity_shown']));
             $this->move($request, $part, $change);
@@ -69,7 +73,7 @@ class SparePartController extends Controller
         $delta = (int) $request->validate(['delta' => ['required', 'integer', 'between:-1000,1000']])['delta'];
 
         DB::transaction(function () use ($request, $part, $delta) {
-            $part = StockLedger::lock($part->id);
+            $part = StockLedger::lock($part->id) ?? abort(404);
             $movement = $this->move($request, $part, $delta);
             if ($movement !== null) {
                 ActivityLog::record('stock_adjusted', $part, sprintf('%s: %+d → %d', $part->name, $movement->quantity, $part->quantity));
@@ -108,9 +112,9 @@ class SparePartController extends Controller
         $totals = (clone $query)->selectRaw('type, SUM(ABS(quantity) * unit_cost) as value')->groupBy('type')->pluck('value', 'type');
 
         return view('parts.movements', [
-            'movements' => $query->with(['sparePart', 'user', 'goodsReceipt.purchaseRequest', 'maintenanceRequest.equipment', 'maintenanceRequest.department'])
-                ->orderByDesc('date')->orderByDesc('id')->take(500)->get(),
-            'parts' => SparePart::query()->orderBy('name')->get(['id', 'name']),
+            'movements' => $query->detailed()->take(500)->toBase()->get(),
+            'departments' => Department::query()->get()->pluck('localized_name', 'id'),
+            'parts' => SparePart::query()->orderBy('name')->pluck('name', 'id'),
             'part' => $partId ? SparePart::find($partId) : null,
             'partId' => $partId,
             'type' => $type,
@@ -141,9 +145,9 @@ class SparePartController extends Controller
             'part_number' => ['nullable', 'string', 'max:100'],
             'manufacturer' => ['nullable', 'string', 'max:200'],
             'unit' => ['nullable', 'string', 'max:30'],
-            'quantity' => ['required', 'integer', 'min:0'],
+            'quantity' => ['required', 'integer', 'min:0', 'max:'.self::MAX_QUANTITY],
             'quantity_shown' => ['nullable', 'integer'],
-            'minimum_quantity' => ['required', 'integer', 'min:0'],
+            'minimum_quantity' => ['required', 'integer', 'min:0', 'max:'.self::MAX_QUANTITY],
             'unit_cost' => ['required', 'numeric', 'min:0'],
             'food_grade_certificate' => ['nullable', ...FileUploadService::rules()],
         ], [], ['food_grade_certificate' => __('FoodGradeCertificate')]);

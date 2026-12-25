@@ -3,6 +3,10 @@
     $canOrder = auth()->user()->can(P::PmManage);
     $canManage = auth()->user()->can(P::PartsManage);
     $canDelete = auth()->user()->can(P::PartsDelete);
+    $adjustLink = \App\Support\RowLinks::to('parts.adjust');
+    $editLink = \App\Support\RowLinks::to('parts.edit');
+    $destroyLink = \App\Support\RowLinks::to('parts.destroy');
+    $historyLink = \App\Support\RowLinks::to('parts.movements', 'spare_part_id');
 @endphp
 <x-layouts.app :title="__('SpareParts')">
     <x-page-header :title="__('SpareParts')" class="flex-wrap gap-2">
@@ -19,7 +23,7 @@
         @endif
     </x-page-header>
 
-    <form id="adjustForm" method="post">@csrf</form>
+    <form id="adjustForm" method="post" data-repeat>@csrf</form>
     <form id="deleteForm" method="post" onsubmit="return confirm(@js(__('AreYouSure')))">@csrf @method('DELETE')</form>
     <div class="table-responsive">
         <table class="table table-hover align-middle">
@@ -44,7 +48,7 @@
                             @endif
                             @if ($canManage)
                                 <span class="ms-2">
-                                    <button form="adjustForm" formaction="{{ $adjust = route('parts.adjust', $p) }}" name="delta" value="1" class="btn btn-sm btn-outline-secondary">+1</button>
+                                    <button form="adjustForm" formaction="{{ $adjust = $adjustLink($p->id) }}" name="delta" value="1" class="btn btn-sm btn-outline-secondary">+1</button>
                                     <button form="adjustForm" formaction="{{ $adjust }}" name="delta" value="-1" class="btn btn-sm btn-outline-secondary">-1</button>
                                 </span>
                             @endif
@@ -53,13 +57,13 @@
                         <td>{{ number_format($p->unit_cost, 2) }}</td>
                         <td class="text-nowrap">
                             @if ($canOrder)
-                                <a class="btn btn-sm btn-outline-info" href="{{ route('parts.movements', ['spare_part_id' => $p->id]) }}">{{ __('PartHistory') }}</a>
+                                <a class="btn btn-sm btn-outline-info" href="{{ $historyLink($p->id) }}">{{ __('PartHistory') }}</a>
                             @endif
                             @if ($canManage)
-                                <a class="btn btn-sm btn-outline-secondary" href="{{ route('parts.edit', $p) }}">{{ __('Edit') }}</a>
+                                <a class="btn btn-sm btn-outline-secondary" href="{{ $editLink($p->id) }}">{{ __('Edit') }}</a>
                             @endif
                             @if ($canDelete)
-                                <button form="deleteForm" formaction="{{ route('parts.destroy', $p) }}" class="btn btn-sm btn-outline-danger">{{ __('Delete') }}</button>
+                                <button form="deleteForm" formaction="{{ $destroyLink($p->id) }}" class="btn btn-sm btn-outline-danger">{{ __('Delete') }}</button>
                             @endif
                         </td>
                     </tr>

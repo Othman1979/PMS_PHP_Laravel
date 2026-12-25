@@ -4,7 +4,7 @@
         <tr><th>{{ __('Category') }}</th><td>{{ $equipment->category->label() }}</td></tr>
         <tr><th>{{ __('Department') }}</th><td>{{ $equipment->department?->localized_name }}</td></tr>
         <tr><th>{{ __('Location') }}</th><td>{{ $equipment->location }}</td></tr>
-        <tr><th>{{ __('Status') }}</th><td>{{ $equipment->status->toBadge() }} <x-food-safety-badges :equipment="$equipment" :calibration="false" /></td></tr>
+        <tr><th>{{ __('Status') }}</th><td>{{ $equipment->status->toBadge() }} @include('equipment._food-safety-badges', ['equipment' => $equipment, 'calibration' => false])</td></tr>
         @foreach ([
             'Manufacturer' => $equipment->manufacturer,
             'Model' => $equipment->model,
@@ -21,7 +21,7 @@
             <tr><th>{{ __('Manual') }}</th><td><x-file-link :url="$equipment->manual_file_url" /></td></tr>
         @endif
         @if ($equipment->photo_url)
-            <tr><th>{{ __('Attachments') }}</th><td><a href="{{ $equipment->photo_url }}" target="_blank"><img src="{{ $equipment->photo_url }}" alt="" style="max-height:120px" class="img-thumbnail"></a></td></tr>
+            <tr><th>{{ __('Attachments') }}</th><td><a href="{{ $equipment->photo_url }}" target="_blank"><img src="{{ $equipment->photo_url }}" alt="" loading="lazy" style="max-height:120px" class="img-thumbnail"></a></td></tr>
         @endif
     </table>
 </x-card>

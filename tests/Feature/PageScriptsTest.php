@@ -45,6 +45,15 @@ class PageScriptsTest extends TestCase
         $this->get('/departments/create?dialog=1')->assertDontSee('name="cmms-live"', false);
     }
 
+    public function test_pages_and_dialogs_with_forms_load_the_double_send_guard(): void
+    {
+        $this->actingAs(User::where('username', 'admin')->firstOrFail());
+
+        foreach (['/requests/create', '/departments/create?dialog=1', '/r/general'] as $page) {
+            $this->assertContains('js/submit-once.js', $this->scriptsOn($page), $page);
+        }
+    }
+
     public function test_qr_decoder_is_fetched_by_the_scanner_and_not_with_the_page(): void
     {
         $this->actingAs(User::where('username', 'employee')->firstOrFail());

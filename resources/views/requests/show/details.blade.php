@@ -14,7 +14,7 @@
                             <a href="{{ route('equipment.show', $mr->equipment) }}">{{ $mr->equipment->name }}</a>
                         @endif
                         {{ $mr->equipment->status->toBadge() }}
-                        <x-food-safety-badges :equipment="$mr->equipment" />
+                        @include('equipment._food-safety-badges', ['equipment' => $mr->equipment])
                         @if ($mr->equipment->location)
                             <div class="small text-muted">📍 {{ __('Location') }}: <strong>{{ $mr->equipment->location }}</strong></div>
                         @endif

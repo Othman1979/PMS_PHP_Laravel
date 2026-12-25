@@ -35,7 +35,7 @@
             <x-card :title="__('Backup')" class="mb-4">
                 <div class="card-body">
                     <p class="text-muted small">{{ __('Backup_Hint') }}</p>
-                    <form method="post" action="{{ route('settings.backup') }}">
+                    <form method="post" action="{{ route('settings.backup') }}" data-repeat>
                         @csrf
                         <button class="btn btn-success">⬇ {{ __('DownloadBackup') }}</button>
                     </form>

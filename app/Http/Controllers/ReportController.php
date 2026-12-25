@@ -18,6 +18,7 @@ use App\Reports\ReportRegistry;
 use App\Reports\SummaryReport;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use stdClass;
 use Symfony\Component\HttpFoundation\Response;
 
 class ReportController extends Controller
@@ -38,12 +39,9 @@ class ReportController extends Controller
             return view('reports.summary', $data + $report->build($filters));
         }
 
-        $rows = $report->rows($filters);
-
         return view('reports.show', $data + [
             'columns' => array_map(fn (Column $column) => $column->toArray(), $report->columns()),
-            'rows' => $rows,
-            'totals' => $report->totals($rows),
+            'rows' => $report->rows($filters),
         ]);
     }
 
@@ -59,14 +57,24 @@ class ReportController extends Controller
     private function lookups(ReportFilters $filters): array
     {
         return [
-            'equipmentList' => $filters->has('equipment_id') ? Equipment::query()->with('department')->orderBy('code')->get(['id', 'code', 'name', 'department_id']) : collect(),
+            'equipmentList' => $filters->has('equipment_id') ? $this->equipmentOptions() : [],
             'branches' => $filters->has('branch_id') ? Branch::active()->ordered()->get() : collect(),
             'departments' => $filters->has('department_id') ? Department::active()->ordered()->get() : collect(),
-            'technicians' => $filters->has('technician_id') ? User::query()->assignable()->orderBy('full_name')->get(['id', 'full_name']) : collect(),
+            'technicians' => $filters->has('technician_id') ? User::query()->assignable()->orderBy('full_name')->pluck('full_name', 'id') : [],
             'faultTypes' => $filters->has('fault_type_id') ? FaultType::query()->ordered()->get() : collect(),
             'faultCauses' => $filters->has('fault_cause_id') ? FaultCause::query()->ordered()->get() : collect(),
-            'spareParts' => $filters->has('spare_part_id') ? SparePart::query()->orderBy('name')->get(['id', 'name']) : collect(),
+            'spareParts' => $filters->has('spare_part_id') ? SparePart::query()->orderBy('name')->pluck('name', 'id') : [],
             'movementTypes' => $filters->has('movement_type') ? StockMovementType::cases() : [],
         ];
+    }
+
+    /** @return array<int, string> id => text of all equipment, from plain rows: every report shows this list */
+    private function equipmentOptions(): array
+    {
+        $departments = Department::query()->get()->pluck('localized_name', 'id');
+
+        return Equipment::query()->toBase()->orderBy('code')->get(['id', 'code', 'name', 'department_id'])
+            ->mapWithKeys(fn (stdClass $e) => [$e->id => $e->code.' — '.$e->name.' · '.$departments[$e->department_id]])
+            ->all();
     }
 }

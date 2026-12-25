@@ -18,6 +18,7 @@ use App\Services\Requests\ManagesTeam;
 use App\Services\Requests\RequestNotifier;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -105,7 +106,7 @@ class RequestWorkflow
 
         $request->setRelation('equipment', $equipment)->setRelation('priority', $priority);
         ActivityLog::record('request_created', $request, $request->request_number.' — '.Str::limit($description, 80), $user);
-        $this->notifier->created($request);
+        $this->notifier->created($request, $user ?? Auth::user());
 
         if (Setting::bool(Setting::AUTO_ASSIGN)) {
             $this->autoAssign($request);
@@ -267,25 +268,25 @@ class RequestWorkflow
         }
 
         $notes = filled($notes) ? trim($notes) : null;
-        $request->update([
+        $request->fill([
             'released_at' => now(),
             'released_by_id' => $by->id,
             'release_checklist' => array_fill_keys(MaintenanceRequest::RELEASE_CHECKLIST, true),
             'release_notes' => $notes,
         ]);
-        ActivityLog::record('request_released', $request, $request->request_number.' — '.$by->full_name, $by);
         $this->comment($request, $by, self::labelledNote(__('ReleaseSignedNote'), $notes));
+        ActivityLog::record('request_released', $request, $request->request_number.' — '.$by->full_name, $by);
     }
 
     public function recordFoodSafetyDecision(MaintenanceRequest $request, User $by, ?string $affectedProduct, string $decision): void
     {
-        $request->update([
+        $request->fill([
             'food_safety_impact' => true,
             'affected_product' => filled($affectedProduct) ? trim($affectedProduct) : null,
             'food_safety_decision' => trim($decision),
         ]);
-        ActivityLog::record('food_safety_decision', $request, $request->request_number.' — '.Str::limit($decision, 80), $by);
         $this->comment($request, $by, __('FoodSafetyDecisionNote').': '.trim($decision));
+        ActivityLog::record('food_safety_decision', $request, $request->request_number.' — '.Str::limit($decision, 80), $by);
     }
 
     public function escalateOverdue(): int

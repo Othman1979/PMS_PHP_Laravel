@@ -2,8 +2,19 @@
 
 namespace App\Reports;
 
-use App\Models\MaintenanceRequest;
+use App\Enums\RequestStatus;
+use App\Models\Department;
+use App\Models\Equipment;
+use App\Models\FaultCause;
+use App\Models\FaultType;
+use App\Models\PostponeReason;
+use App\Models\Priority;
+use App\Models\RepairAction;
+use App\Models\RequestTechnician;
+use App\Models\User;
+use App\Support\RowLinks;
 use Illuminate\Support\Collection;
+use stdClass;
 
 class RequestsReport extends Report
 {
@@ -37,37 +48,71 @@ class RequestsReport extends Report
 
     public function rows(ReportFilters $filters): Collection
     {
-        return $filters->requests()
-            ->with(['department', 'equipment.department', 'assignedTechnician', 'createdBy', 'priority', 'faultType', 'faultCause', 'repairAction', 'postponeReason', 'teamMembers.user'])
-            ->latest()
-            ->get()
-            ->map(fn (MaintenanceRequest $r) => [
-                'request_number' => $r->request_number,
-                'url' => route('requests.show', $r),
-                'description' => $r->description,
-                'equipment' => $r->equipment?->labelWithDepartment() ?? __('GeneralFault'),
-                'location' => $r->equipment?->location ?? $r->location ?? '-',
-                'department' => $r->department?->localized_name ?? '-',
-                'created_by' => $r->createdBy?->full_name ?? '-',
-                'technician' => $r->assignedTechnician?->full_name ?? '-',
-                'workers' => $r->teamMembers->whereNotNull('worked_at')->map(fn ($member) => $member->user->full_name.' ('.($member->worked_as_lead ? __('LeadTechnician') : __('Participant')).
-                    ($member->user->specialtyLabel() ? ' — '.$member->user->specialtyLabel() : '').')')->implode(' / ')
-                    ?: ($r->teamMembers->isEmpty() && $r->completed_at ? $r->assignedTechnician?->full_name : '-'),
-                'priority' => $r->priority->label(),
-                'priority_color' => $r->priority->color,
-                'fault_type' => $r->faultType?->localized_name ?? '-',
-                'fault_cause' => $r->faultCause?->localized_name ?? '-',
-                'repair_action' => $r->repairAction?->localized_name ?? '-',
-                'postpone_reason' => $r->postponeReason?->localized_name ?? '-',
-                'status' => $r->status->label(),
-                'status_class' => $r->status->badge(),
-                'created_at' => $r->created_at->format('Y-m-d'),
-                'completed_at' => $r->completed_at?->format('Y-m-d'),
-                'hours' => $r->completed_at ? round($r->created_at->diffInMinutes($r->completed_at) / 60, 1) : null,
-                'cost_labor' => (float) $r->cost_labor,
-                'cost_parts' => (float) $r->cost_parts,
-                'cost' => $r->totalCost(),
-            ])
+        $requests = $filters->requests()->toBase()->latest()->get(['id', 'request_number', 'description', 'location', 'department_id', 'equipment_id',
+            'created_by_id', 'assigned_technician_id', 'priority_id', 'fault_type_id', 'fault_cause_id', 'repair_action_id', 'postpone_reason_id',
+            'status', 'created_at', 'completed_at', 'cost_labor', 'cost_parts']);
+        $teams = RequestTechnician::query()->toBase()->whereIntegerInRaw('request_id', $requests->pluck('id'))->orderBy('id')
+            ->get(['request_id', 'user_id', 'worked_at', 'worked_as_lead'])->groupBy('request_id');
+
+        $departments = $this->lookUp(Department::query(), $requests->pluck('department_id'), fn (Department $d) => $d->localized_name);
+        $equipment = $this->lookUp(Equipment::query()->with('department'), $requests->pluck('equipment_id'),
+            fn (Equipment $e) => ['label' => $e->labelWithDepartment(), 'location' => $e->location]);
+        $userIds = $requests->pluck('created_by_id')->merge($requests->pluck('assigned_technician_id'))->merge($teams->flatten(1)->pluck('user_id'));
+        $users = $this->lookUp(User::query(), $userIds, function (User $user) {
+            $specialty = $user->specialtyLabel();
+            $suffix = ($specialty ? ' — '.$specialty : '').')';
+
+            return [
+                'name' => $user->full_name,
+                'lead' => $user->full_name.' ('.__('LeadTechnician').$suffix,
+                'participant' => $user->full_name.' ('.__('Participant').$suffix,
+            ];
+        });
+        $priorities = $this->lookUp(Priority::query(), $requests->pluck('priority_id'), fn (Priority $p) => ['label' => $p->label(), 'color' => $p->color]);
+        $faultTypes = $this->lookUp(FaultType::query(), $requests->pluck('fault_type_id'), fn (FaultType $t) => $t->localized_name);
+        $faultCauses = $this->lookUp(FaultCause::query(), $requests->pluck('fault_cause_id'), fn (FaultCause $c) => $c->localized_name);
+        $repairActions = $this->lookUp(RepairAction::query(), $requests->pluck('repair_action_id'), fn (RepairAction $a) => $a->localized_name);
+        $postponeReasons = $this->lookUp(PostponeReason::query(), $requests->pluck('postpone_reason_id'), fn (PostponeReason $r) => $r->localized_name);
+
+        $statuses = [];
+        foreach (RequestStatus::cases() as $status) {
+            $statuses[$status->value] = ['label' => $status->label(), 'class' => $status->badge()];
+        }
+        $generalFault = __('GeneralFault');
+        $link = RowLinks::to('requests.show');
+
+        return $requests
+            ->map(function (stdClass $r) use ($teams, $departments, $equipment, $users, $priorities, $faultTypes, $faultCauses, $repairActions, $postponeReasons, $statuses, $generalFault, $link) {
+                $team = $teams->get($r->id);
+
+                return [
+                    'request_number' => $r->request_number,
+                    'url' => $link($r->id),
+                    'description' => $r->description,
+                    'equipment' => $equipment[$r->equipment_id]['label'] ?? $generalFault,
+                    'location' => $equipment[$r->equipment_id]['location'] ?? $r->location ?? '-',
+                    'department' => $departments[$r->department_id] ?? '-',
+                    'created_by' => $users[$r->created_by_id]['name'] ?? '-',
+                    'technician' => $users[$r->assigned_technician_id]['name'] ?? '-',
+                    'workers' => $team?->whereNotNull('worked_at')
+                        ->map(fn (stdClass $member) => $users[$member->user_id][$member->worked_as_lead ? 'lead' : 'participant'])->implode(' / ')
+                        ?: ($team === null && $r->completed_at ? $users[$r->assigned_technician_id]['name'] ?? null : '-'),
+                    'priority' => $priorities[$r->priority_id]['label'],
+                    'priority_color' => $priorities[$r->priority_id]['color'],
+                    'fault_type' => $faultTypes[$r->fault_type_id] ?? '-',
+                    'fault_cause' => $faultCauses[$r->fault_cause_id] ?? '-',
+                    'repair_action' => $repairActions[$r->repair_action_id] ?? '-',
+                    'postpone_reason' => $postponeReasons[$r->postpone_reason_id] ?? '-',
+                    'status' => $statuses[$r->status]['label'],
+                    'status_class' => $statuses[$r->status]['class'],
+                    'created_at' => substr($r->created_at, 0, 10),
+                    'completed_at' => $r->completed_at ? substr($r->completed_at, 0, 10) : null,
+                    'hours' => $r->completed_at ? round((strtotime($r->completed_at) - strtotime($r->created_at)) / 60 / 60, 1) : null,
+                    'cost_labor' => (float) $r->cost_labor,
+                    'cost_parts' => (float) $r->cost_parts,
+                    'cost' => (float) $r->cost_labor + (float) $r->cost_parts,
+                ];
+            })
             ->values();
     }
 }

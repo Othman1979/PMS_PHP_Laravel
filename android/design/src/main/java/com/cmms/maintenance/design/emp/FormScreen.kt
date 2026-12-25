@@ -48,6 +48,7 @@ fun FormScreen(equipment: Equipment?, onMyRequests: () -> Unit, onSent: (CmmsReq
     }
 
     fun send() {
+        if (busy) return
         busy = true
         error = null
         val data = JSONObject()

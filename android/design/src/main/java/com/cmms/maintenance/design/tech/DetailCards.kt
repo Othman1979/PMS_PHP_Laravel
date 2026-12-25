@@ -25,6 +25,7 @@ import com.cmms.maintenance.design.model.TeamMember
 import com.cmms.maintenance.design.model.TimelineEntry
 import com.cmms.maintenance.design.ui.*
 import org.json.JSONObject
+import java.util.Locale
 
 @Composable
 internal fun ReopenedAlert() {
@@ -65,8 +66,8 @@ internal fun DetailsCard(request: CmmsRequest) {
             KeyVal(s("CompletedAt")) { BodyText(request.completedAt) }
             KeyVal(s("Cost")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MutedText("${s("CostLabor")}: ${request.costLabor}", fontSize = 12.5.sp)
-                    BodyText("${s("TotalCost")}: ${request.costLabor + request.costParts}", fontSize = 12.5.sp, weight = FontWeight.SemiBold)
+                    MutedText("${s("CostLabor")}: ${money(request.costLabor)}", fontSize = 12.5.sp)
+                    BodyText("${s("TotalCost")}: ${money(request.costLabor + request.costParts)}", fontSize = 12.5.sp, weight = FontWeight.SemiBold)
                 }
             }
             KeyVal(s("ResolutionNotes")) { BodyText(request.resolution, lineHeight = 18.sp) }
@@ -176,3 +177,5 @@ internal fun TimelineCard(timeline: List<TimelineEntry>) {
 private fun Context.open(action: String, uri: Uri) {
     runCatching { startActivity(Intent(action, uri)) }
 }
+
+private fun money(amount: Double): String = "%,.2f".format(Locale.ROOT, amount)

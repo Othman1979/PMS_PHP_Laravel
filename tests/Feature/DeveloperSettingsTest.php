@@ -10,7 +10,6 @@ use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 class DeveloperSettingsTest extends TestCase
@@ -96,6 +95,13 @@ class DeveloperSettingsTest extends TestCase
         $url = Setting::get(Setting::COMPANY_LOGO);
         $this->assertStringStartsWith('/uploads/branding/', $url);
         $this->assertFileExists(public_path(ltrim($url, '/')));
+
+        $this->actingAs($dev)->put('/dev/settings', ['logo' => UploadedFile::fake()->image('logo.png', 200, 80)])->assertRedirect('/dev/settings');
+        $first = $url;
+        $url = Setting::get(Setting::COMPANY_LOGO);
+        $this->assertNotSame($first, $url);
+        $this->assertFileExists(public_path(ltrim($url, '/')));
+        $this->assertFileDoesNotExist(public_path(ltrim($first, '/')));
         auth()->logout();
         $this->get('/login')->assertOk()->assertSee($url);
 
@@ -104,7 +110,6 @@ class DeveloperSettingsTest extends TestCase
         $this->assertFileDoesNotExist(public_path(ltrim($url, '/')));
 
         $this->actingAs($dev)->put('/dev/settings', ['logo' => UploadedFile::fake()->create('evil.php', 10)])->assertSessionHasErrors('logo');
-        File::deleteDirectory(public_path('uploads/branding'));
     }
 
     public function test_developer_account_is_invisible_to_admins(): void

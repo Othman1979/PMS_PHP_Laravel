@@ -4,6 +4,8 @@
     const all = document.getElementById('checkAll');
     const action = document.getElementById('bulkAction');
     const technician = document.getElementById('bulkTech');
+    const note = form.elements.note;
+    const optionalNote = note.placeholder;
     const boxes = () => [...document.querySelectorAll('.row-check')];
 
     function refresh() {
@@ -17,20 +19,23 @@
         all.checked = on;
         refresh();
     }
-    function showTechnician() {
+    function matchFieldsToAction() {
         const assigning = action.value === 'assign';
+        const cancelling = action.value === 'cancel';
         technician.classList.toggle('d-none', !assigning);
         technician.querySelector('select').required = assigning;
+        note.required = cancelling;
+        note.placeholder = cancelling ? note.dataset.reason : optionalNote;
     }
 
     document.getElementById('requestRows').addEventListener('change', e => { if (e.target.classList.contains('row-check')) refresh(); });
     all.addEventListener('change', () => tickAll(all.checked));
-    action.addEventListener('change', showTechnician);
+    action.addEventListener('change', matchFieldsToAction);
     document.getElementById('bulkClear').addEventListener('click', () => {
         form.reset();
-        showTechnician();
+        matchFieldsToAction();
         tickAll(false);
     });
-    showTechnician();
+    matchFieldsToAction();
     refresh();
 })();

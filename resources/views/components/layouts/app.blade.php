@@ -35,6 +35,7 @@
     @endif
     @if ($user)
         <x-script src="js/image-resize.js" />
+        <x-script src="js/submit-once.js" />
         <x-script src="js/form-dialog.js" data-close-label="{{ __('Close') }}" />
     @endif
     @unless ($inDialog)

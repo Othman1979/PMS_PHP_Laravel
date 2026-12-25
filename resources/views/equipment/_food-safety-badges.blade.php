@@ -1,4 +1,3 @@
-@props(['equipment', 'calibration' => true])
 @php $cal = $equipment->calibrationStatus(); @endphp
 @if ($equipment->food_contact)
     <span class="badge bg-info text-dark" title="{{ __('FoodContactHint') }}">{{ __('FoodContactShort') }}</span>
@@ -12,6 +11,6 @@
 @if ($equipment->requiresCommissioning())
     <span class="badge bg-warning text-dark">{{ __('AwaitingCommissioning') }}</span>
 @endif
-@if ($calibration && $cal->needsAttention())
+@if (($calibration ?? true) && $cal->needsAttention())
     <span class="badge {{ $cal->badge() }}">{{ $cal->label() }}</span>
 @endif

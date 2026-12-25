@@ -34,13 +34,6 @@ class PushController extends Controller
         return response()->noContent();
     }
 
-    public function unsubscribe(Request $request): Response
-    {
-        PushSubscription::query()->where('endpoint_hash', hash('sha256', (string) $request->input('endpoint')))->delete();
-
-        return response()->noContent();
-    }
-
     public function test(Request $request, WebPushService $push): Response
     {
         $push->sendLocalized($request->user()->id, fn () => [Branding::name(), __('Push_TestBody')], route('home', absolute: false), 'test');

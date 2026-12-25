@@ -145,6 +145,30 @@ class StockIntegrityTest extends TestCase
         $this->assertDatabaseHas('stock_movements', ['spare_part_id' => $this->part->id, 'quantity' => -6, 'balance_after' => 4]);
     }
 
+    public function test_a_quantity_the_column_cannot_hold_is_refused(): void
+    {
+        $this->put(route('parts.update', $this->part), $this->partForm(['quantity' => 3000000000, 'minimum_quantity' => 3000000000]))
+            ->assertSessionHasErrors(['quantity', 'minimum_quantity']);
+
+        $this->assertSame(10, $this->part->fresh()->quantity);
+    }
+
+    public static function partWrites(): array
+    {
+        return [
+            'adjust' => ['post', 'parts.adjust'],
+            'edit' => ['put', 'parts.update'],
+        ];
+    }
+
+    #[DataProvider('partWrites')]
+    public function test_a_part_deleted_meanwhile_is_reported_as_missing(string $method, string $route): void
+    {
+        SparePart::retrieved(fn (SparePart $part) => DB::table('spare_parts')->where('id', $part->id)->delete());
+
+        $this->{$method}(route($route, $this->part), $this->partForm(['delta' => 1]))->assertNotFound();
+    }
+
     public function test_edit_form_sends_the_quantity_it_showed(): void
     {
         $part = SparePart::create(['name' => 'Filter', 'unit' => 'pc', 'quantity' => 7, 'unit_cost' => 1, 'minimum_quantity' => 0]);

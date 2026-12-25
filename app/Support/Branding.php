@@ -38,19 +38,9 @@ class Branding
         return is_file($path) ? $path : null;
     }
 
-    public static function address(): ?string
-    {
-        return self::value('address');
-    }
-
-    public static function phone(): ?string
-    {
-        return self::value('phone');
-    }
-
     public static function contactLine(): ?string
     {
-        return implode(' · ', array_filter([static::address(), static::phone()])) ?: null;
+        return implode(' · ', array_filter([self::value('address'), self::value('phone')])) ?: null;
     }
 
     private static function value(string $key): ?string

@@ -2,16 +2,22 @@ package com.cmms.maintenance;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
+import android.webkit.MimeTypeMap;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient.FileChooserParams;
 
 import java.util.Arrays;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 final class FileChooser {
 
@@ -27,22 +33,21 @@ final class FileChooser {
     void show(ValueCallback<Uri[]> newCallback, FileChooserParams params) {
         answer(null);
         callback = newCallback;
-        if (needsStoragePermission()) {
+        String[] missing = missingCameraPermissions();
+        if (offersCamera(params) && missing.length > 0) {
             waitingForPermission = params;
-            activity.requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, MainActivity.REQ_STORAGE);
+            activity.requestPermissions(missing, MainActivity.REQ_FILE_PERMISSIONS);
         } else {
             launch(params);
         }
     }
 
-    void onStoragePermission(int[] grantResults) {
-        boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-        if (granted && waitingForPermission != null) {
+    // Refusing only hides the camera: files can still be picked.
+    void onPermissionResult() {
+        if (waitingForPermission != null) {
             launch(waitingForPermission);
-        } else {
-            answer(null);
+            waitingForPermission = null;
         }
-        waitingForPermission = null;
     }
 
     void onResult(int resultCode, Intent data) {
@@ -53,7 +58,7 @@ final class FileChooser {
         if (resultCode == Activity.RESULT_OK) {
             boolean fromCamera = data == null || (data.getData() == null && data.getClipData() == null);
             if (!fromCamera) {
-                picked = FileChooserParams.parseResult(resultCode, data);
+                picked = pickedFiles(resultCode, data);
             } else if (cameraUri != null) {
                 picked = new Uri[]{cameraUri};
             }
@@ -65,6 +70,18 @@ final class FileChooser {
         answer(picked);
     }
 
+    // parseResult() ignores the ClipData that carries several files.
+    private static Uri[] pickedFiles(int resultCode, Intent data) {
+        ClipData several = data.getClipData();
+        if (several == null) {
+            return FileChooserParams.parseResult(resultCode, data);
+        }
+        return IntStream.range(0, several.getItemCount())
+                .mapToObj(i -> several.getItemAt(i).getUri())
+                .filter(Objects::nonNull)
+                .toArray(Uri[]::new);
+    }
+
     private void answer(Uri[] picked) {
         if (callback != null) {
             callback.onReceiveValue(picked);
@@ -72,33 +89,44 @@ final class FileChooser {
         }
     }
 
-    private boolean needsStoragePermission() {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
-                && activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED;
+    private String[] missingCameraPermissions() {
+        Stream<String> needed = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                ? Stream.of(Manifest.permission.CAMERA, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                : Stream.of(Manifest.permission.CAMERA);
+        return needed
+                .filter(permission -> activity.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED)
+                .toArray(String[]::new);
+    }
+
+    private static boolean offersCamera(FileChooserParams params) {
+        return params.isCaptureEnabled() || Arrays.stream(mimeTypes(params)).anyMatch(type -> type.startsWith("image"));
+    }
+
+    // A page may list extensions such as ".xlsx"; Android understands only MIME types.
+    private static String[] mimeTypes(FileChooserParams params) {
+        MimeTypeMap known = MimeTypeMap.getSingleton();
+        return Arrays.stream(params.getAcceptTypes())
+                .map(String::trim)
+                .map(entry -> entry.startsWith(".") ? known.getMimeTypeFromExtension(entry.substring(1).toLowerCase(Locale.ROOT)) : entry)
+                .filter(type -> type != null && !type.isEmpty())
+                .distinct()
+                .toArray(String[]::new);
     }
 
     private void launch(FileChooserParams params) {
-        String type = firstType(params.getAcceptTypes());
+        String[] types = mimeTypes(params);
         Intent files = new Intent(Intent.ACTION_GET_CONTENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType(type)
+                .setType(types.length == 1 ? types[0] : "*/*")
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+        if (types.length > 1) {
+            files.putExtra(Intent.EXTRA_MIME_TYPES, types);
+        }
         Intent chooser = Intent.createChooser(files, "اختر ملف / Choose file");
-        if (params.isCaptureEnabled() || type.startsWith("image")) {
+        if (offersCamera(params) && missingCameraPermissions().length == 0) {
             addCamera(chooser);
         }
         activity.startActivityForResult(chooser, MainActivity.REQ_FILE);
-    }
-
-    private static String firstType(String[] types) {
-        if (types != null) {
-            for (String type : types) {
-                if (type != null && !type.isEmpty()) {
-                    return type;
-                }
-            }
-        }
-        return "*/*";
     }
 
     private void addCamera(Intent chooser) {

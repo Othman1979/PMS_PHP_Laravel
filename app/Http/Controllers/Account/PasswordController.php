@@ -21,7 +21,7 @@ class PasswordController extends Controller
             'password' => ['required', 'string', 'min:4', 'confirmed'],
         ]);
 
-        $request->user()->forceFill(['password' => $data['password'], 'api_token' => null])->save();
+        $request->user()->update(['password' => $data['password']]);
 
         return redirect()->route('home')->with('ok', 'PasswordChanged');
     }

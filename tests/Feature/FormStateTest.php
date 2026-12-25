@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\PurchaseRequestStatus;
 use App\Enums\RequestStatus;
+use App\Models\Checklist;
 use App\Models\Equipment;
 use App\Models\MaintenanceRequest;
 use App\Models\PreventiveMaintenancePlan;
@@ -18,6 +19,7 @@ use DOMDocument;
 use DOMElement;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -159,6 +161,51 @@ class FormStateTest extends TestCase
         $html = $this->actingAs($this->user('coord'))->get(route('requests.index'))->assertOk()->getContent();
 
         $this->assertCount(1, $this->xpath($html)->query('//input[@type="checkbox" and @name="ids[]" and @form="bulkForm" and @value="'.$mr->id.'"]'));
+    }
+
+    public function test_a_refused_note_returns_only_to_the_form_it_was_typed_in(): void
+    {
+        $mr = $this->requestOn('EQ-POS-001');
+        $url = route('requests.show', $mr);
+        $forms = ['assign', 'comment', 'cancel'];
+        $this->actingAs($this->user('coord'));
+
+        foreach ($forms as $sent) {
+            $action = route('requests.'.$sent, $mr);
+            $fields = $this->formIn((string) $this->get($url)->assertOk()->getContent(), $action);
+            $html = $this->rejectedPage($url, $action, [...$fields, 'technician_id' => $this->user('tech1')->id, 'note' => str_repeat('n', 1001)]);
+
+            foreach ($forms as $form) {
+                $note = $this->formIn($html, route('requests.'.$form, $mr))['note'];
+                $this->assertSame($form === $sent ? 1001 : 0, strlen($note), "{$sent} refused, {$form} form");
+            }
+            $this->assertCount($sent === 'cancel' ? 1 : 0, $this->xpath($html)->query('//form[@id="cancelForm" and contains(@class, "show")]'));
+        }
+    }
+
+    public function test_a_refused_calibration_certificate_leaves_the_calibration_form_open(): void
+    {
+        $equipment = Equipment::where('code', 'EQ-FRZ-001')->firstOrFail();
+        $action = route('equipment.calibrate', $equipment);
+
+        $html = $this->actingAs($this->user('coord'))->rejectedPage(route('equipment.show', $equipment), $action, [
+            'calibrated_at' => today()->toDateString(), 'result' => 'Pass', 'certificate' => UploadedFile::fake()->create('certificate.zip', 5),
+        ]);
+
+        $this->assertCount(1, $this->xpath($html)->query('//details[@open]//form[@action="'.$action.'"]'));
+    }
+
+    public function test_checklist_forms_keep_what_was_typed_after_an_error(): void
+    {
+        $this->actingAs($this->user('admin'));
+        $checklist = Checklist::query()->firstOrFail();
+
+        $create = $this->rejectedPage(route('checklists.index'), route('checklists.store'), ['name_en' => 'Fryer check', 'name_ar' => ' ', 'category' => 'Refrigeration']);
+        $addItem = $this->rejectedPage(route('checklists.edit', $checklist), route('checklists.items.store', $checklist), ['text_en' => 'Check the seal', 'text_ar' => ' ']);
+
+        $fields = $this->formIn($create, route('checklists.store'));
+        $this->assertSame(['Fryer check', 'Refrigeration'], [$fields['name_en'], $fields['category']]);
+        $this->assertSame('Check the seal', $this->formIn($addItem, route('checklists.items.store', $checklist))['text_en']);
     }
 
     private function user(string $username): User

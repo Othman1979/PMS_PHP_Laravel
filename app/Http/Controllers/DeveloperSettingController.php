@@ -33,7 +33,7 @@ class DeveloperSettingController extends Controller
             'company_name_en' => ['nullable', 'string', 'max:120'],
             'company_address' => ['nullable', 'string', 'max:200'],
             'company_phone' => ['nullable', 'string', 'max:40'],
-            'logo' => ['nullable', 'image', 'max:2048', 'extensions:jpg,jpeg,png,webp,svg'],
+            'logo' => ['nullable', 'image', 'max:2048', 'extensions:jpg,jpeg,png,webp'],
             'remove_logo' => ['nullable', 'boolean'],
         ]);
 
@@ -41,17 +41,9 @@ class DeveloperSettingController extends Controller
             Setting::set($key, $data[$key] ?? null);
         }
 
-        $current = Setting::get(Setting::COMPANY_LOGO);
         if ($request->boolean('remove_logo') || $request->hasFile('logo')) {
-            $this->deleteLogo($current);
-            Setting::set(Setting::COMPANY_LOGO, null);
-        }
-        if ($request->hasFile('logo')) {
-            $url = $uploads->url($request->file('logo'), 'branding');
-            if ($url === null) {
-                return back()->withInput()->withErrors(['logo' => __('UploadRejected')]);
-            }
-            Setting::set(Setting::COMPANY_LOGO, $url);
+            $this->deleteLogo(Setting::get(Setting::COMPANY_LOGO));
+            Setting::set(Setting::COMPANY_LOGO, $uploads->url($request->file('logo'), 'branding'));
         }
 
         ActivityLog::record('branding_updated', null, sprintf('ar=%s en=%s', $data['company_name_ar'] ?? '', $data['company_name_en'] ?? ''));

@@ -121,7 +121,7 @@ class Equipment extends Model
         return $this->purchase_spec_url !== null && $this->conformity_doc_url !== null;
     }
 
-    public function calibrationStatus(int $dueSoonDays = 30): CalibrationStatus
+    public function calibrationStatus(): CalibrationStatus
     {
         if (! $this->is_measuring_device) {
             return CalibrationStatus::NotRequired;
@@ -131,7 +131,7 @@ class Equipment extends Model
         return match (true) {
             $due === null => CalibrationStatus::Missing,
             $due->lt(today()) => CalibrationStatus::Expired,
-            $due->lte(today()->addDays($dueSoonDays)) => CalibrationStatus::DueSoon,
+            $due->lte(today()->addDays(30)) => CalibrationStatus::DueSoon,
             default => CalibrationStatus::Valid,
         };
     }

@@ -9,7 +9,7 @@
     <span id="bulkTech">
         <select name="technician_id" class="form-select form-select-sm w-auto" required><x-form.options :options="$technicians" text="full_name" :placeholder="__('Technician')" /></select>
     </span>
-    <input name="note" class="form-control form-control-sm w-auto" placeholder="{{ __('NoteOptional') }}" maxlength="1000">
+    <input name="note" class="form-control form-control-sm w-auto" placeholder="{{ __('NoteOptional') }}" data-reason="{{ __('CancelReason') }}" maxlength="1000">
     <button class="btn btn-sm btn-primary">{{ __('Apply') }}</button>
     <button type="button" class="btn btn-sm btn-link" id="bulkClear">{{ __('Cancel') }}</button>
 </form>

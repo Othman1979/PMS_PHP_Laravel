@@ -68,7 +68,6 @@ private val STRINGS: Map<String, LocalText> = mapOf(
     "Quick_Step1" to LocalText("What's the problem?", "ما المشكلة؟"),
     "Quick_Step2" to LocalText("How urgent is it?", "ما مدى الاستعجال؟"),
     "Quick_Step3" to LocalText("Photo of the problem (optional)", "صورة للمشكلة (اختياري)"),
-    "Quick_StepFaultType" to LocalText("Fault type", "نوع العطل"),
     "Quick_DescPlaceholder" to LocalText("Tap a problem above or write it in your own words…", "اضغط على مشكلة من فوق أو اكتبها بكلماتك…"),
     "Quick_Send" to LocalText("Send request", "إرسال الطلب"),
     "Quick_Sent" to LocalText("Your request was sent", "تم إرسال طلبك"),
