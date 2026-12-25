@@ -18,8 +18,8 @@ import androidx.compose.ui.unit.sp
 import com.cmms.maintenance.design.i18n.Lang
 import com.cmms.maintenance.design.i18n.s
 import com.cmms.maintenance.design.model.CatalogOption
-import com.cmms.maintenance.design.model.CmmsRequest
 import com.cmms.maintenance.design.model.Equipment
+import com.cmms.maintenance.design.model.OpenRequest
 import com.cmms.maintenance.design.ui.*
 
 private val WarningText = Color(0xFF664D03)
@@ -59,7 +59,7 @@ internal fun GeneralFaultCard(
 }
 
 @Composable
-internal fun OpenRequestWarning(request: CmmsRequest, onTrack: () -> Unit) {
+internal fun OpenRequestWarning(request: OpenRequest, onTrack: (() -> Unit)?) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -79,8 +79,10 @@ internal fun OpenRequestWarning(request: CmmsRequest, onTrack: () -> Unit) {
             StatusBadge(request.status)
         }
         BodyText(s("Quick_OpenRequestHint"), Modifier.padding(top = 4.dp), fontSize = 11.5.sp, color = WarningText)
-        Spacer(Modifier.height(8.dp))
-        CmmsOutlineButton(s("Quick_Track"), onTrack, color = WarningAccent, minHeight = 32.dp)
+        if (onTrack != null) {
+            Spacer(Modifier.height(8.dp))
+            CmmsOutlineButton(s("Quick_Track"), onTrack, color = WarningAccent, minHeight = 32.dp)
+        }
     }
 }
 

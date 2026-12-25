@@ -249,9 +249,15 @@ class MaintenanceRequest extends Model
     }
 
     #[Scope]
+    protected function open(Builder $query): void
+    {
+        $query->whereNotIn('status', RequestStatus::closedValues());
+    }
+
+    #[Scope]
     protected function overdue(Builder $query): void
     {
-        $query->whereNotNull('due_at')->where('due_at', '<', now())->whereNotIn('status', RequestStatus::closedValues());
+        $query->open()->whereNotNull('due_at')->where('due_at', '<', now());
     }
 
     #[Scope]

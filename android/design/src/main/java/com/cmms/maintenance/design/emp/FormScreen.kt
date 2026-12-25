@@ -14,6 +14,7 @@ import com.cmms.maintenance.design.data.AppState
 import com.cmms.maintenance.design.i18n.s
 import com.cmms.maintenance.design.model.CmmsRequest
 import com.cmms.maintenance.design.model.Equipment
+import com.cmms.maintenance.design.model.OpenRequest
 import com.cmms.maintenance.design.ui.*
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -72,7 +73,8 @@ fun FormScreen(equipment: Equipment?, onMyRequests: () -> Unit, onSent: (CmmsReq
     }
 
     val placeKnown = equipment != null || (departmentId != null && location.isNotBlank())
-    val openRequest = equipment?.let { AppState.myRequests?.find { request -> request.equipment.code == it.code && request.isOpen } }
+    val myRequest = equipment?.let { AppState.myRequests?.find { request -> request.equipment.code == it.code && request.isOpen } }
+    val openRequest = myRequest?.let { OpenRequest(it.number, it.status) } ?: equipment?.openRequest
     EmployeePage(onMyRequests) {
         item {
             if (equipment != null) {
@@ -90,7 +92,7 @@ fun FormScreen(equipment: Equipment?, onMyRequests: () -> Unit, onSent: (CmmsReq
                 if (options == null) CmmsOutlineButton(s("Retry"), { reload++ })
             }
         }
-        if (openRequest != null) item { OpenRequestWarning(openRequest, onMyRequests) }
+        if (openRequest != null) item { OpenRequestWarning(openRequest, onTrack = onMyRequests.takeIf { myRequest != null }) }
         item { ProblemStep(equipment?.category?.issues.orEmpty(), description, { description = it }) }
         item {
             UrgencyStep(

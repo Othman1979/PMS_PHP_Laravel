@@ -39,7 +39,7 @@ class CatalogController extends Controller
             ->when($q, fn ($query) => $query->where(fn ($match) => $match
                 ->where('code', 'like', "%{$q}%")->orWhere('name', 'like', "%{$q}%")->orWhere('location', 'like', "%{$q}%")),
                 fn ($query) => $query->where('department_id', $request->user()->department_id))
-            ->orderBy('code')->limit(50)->get();
+            ->with('openRequest')->orderBy('code')->limit(50)->get();
 
         return response()->json(['items' => $items->map(fn (Equipment $equipment) => [
             'id' => $equipment->id, 'code' => $equipment->code, 'name' => $equipment->name,
@@ -47,6 +47,9 @@ class CatalogController extends Controller
             'departmentAr' => Localized::in('ar', fn () => $equipment->department?->localized_name),
             'location' => $equipment->location, 'category' => $equipment->category->value,
             'serial' => $equipment->serial_number, 'autoEscalates' => $equipment->autoEscalatesFoodSafety(),
+            'openRequest' => $equipment->openRequest === null ? null : [
+                'number' => $equipment->openRequest->request_number, 'status' => $equipment->openRequest->status->value,
+            ],
         ])]);
     }
 

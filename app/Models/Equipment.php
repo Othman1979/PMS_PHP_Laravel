@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'code', 'name', 'category', 'department_id', 'location', 'manufacturer', 'model', 'serial_number',
@@ -71,6 +72,13 @@ class Equipment extends Model
     public function maintenanceRequests(): HasMany
     {
         return $this->hasMany(MaintenanceRequest::class);
+    }
+
+    /** The newest request nobody has closed yet, whoever reported it. */
+    public function openRequest(): HasOne
+    {
+        return $this->hasOne(MaintenanceRequest::class)
+            ->ofMany(['id' => 'max'], fn (Builder $query) => $query->open());
     }
 
     public function pmPlans(): HasMany
