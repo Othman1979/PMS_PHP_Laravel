@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Equipment;
 
+use App\Http\Controllers\Controller;
 use App\Reports\Export\XlsxExporter;
 use App\Services\Equipment\EquipmentImporter;
 use App\Services\Equipment\ImportTemplate;

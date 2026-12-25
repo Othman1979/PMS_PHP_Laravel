@@ -1,10 +1,11 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Equipment;
 
 use App\Enums\CalibrationResult;
 use App\Enums\EquipmentCategory;
 use App\Enums\EquipmentStatus;
+use App\Http\Controllers\Controller;
 use App\Http\Requests\EquipmentRequest;
 use App\Models\ActivityLog;
 use App\Models\Branch;

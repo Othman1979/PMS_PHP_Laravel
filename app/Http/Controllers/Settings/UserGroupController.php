@@ -1,8 +1,9 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Settings;
 
 use App\Enums\Permission;
+use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\UserGroup;
 use Illuminate\Http\RedirectResponse;

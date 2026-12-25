@@ -1,8 +1,9 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Equipment;
 
 use App\Enums\PmStrategy;
+use App\Http\Controllers\Controller;
 use App\Models\Checklist;
 use App\Models\Equipment;
 use App\Models\PreventiveMaintenancePlan;

@@ -1,9 +1,10 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Stock;
 
 use App\Enums\PurchaseRequestStatus;
 use App\Enums\Role;
+use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\GoodsReceipt;
 use App\Models\PurchaseRequest;
