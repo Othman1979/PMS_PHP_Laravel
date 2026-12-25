@@ -49,6 +49,28 @@ class Equipment extends Model
         ];
     }
 
+    /**
+     * Number after the highest EQ- code in use, so gaps left by deleted equipment never cause a repeat.
+     *
+     * @param  iterable<int, string>  $reserved  codes about to be saved that must not be handed out
+     */
+    public static function nextCodeNumber(iterable $reserved = []): int
+    {
+        return (int) static::query()->where('code', 'like', 'EQ-%')->pluck('code')->concat($reserved)
+            ->map(fn (string $code) => preg_match('/^EQ-(\d{1,9})$/i', $code, $match) ? (int) $match[1] : 0)
+            ->max() + 1;
+    }
+
+    public static function formatCode(int $number): string
+    {
+        return sprintf('EQ-%04d', $number);
+    }
+
+    public static function nextCode(): string
+    {
+        return static::formatCode(static::nextCodeNumber());
+    }
+
     /** Name plus owning department, so same-named equipment in different departments can be told apart. */
     public function labelWithDepartment(): string
     {

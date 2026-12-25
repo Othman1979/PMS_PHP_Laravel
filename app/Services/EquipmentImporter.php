@@ -193,7 +193,7 @@ class EquipmentImporter
     {
         $created = 0;
         $updated = 0;
-        $next = $this->nextCodeNumber();
+        $next = Equipment::nextCodeNumber(array_map(fn (array $row) => (string) ($row['data']['code'] ?? ''), $rows));
 
         foreach ($rows as $row) {
             if ($row['errors'] !== [] || ($row['exists'] && ! $updateExisting)) {
@@ -201,7 +201,7 @@ class EquipmentImporter
             }
             $data = $row['data'];
             if (($data['code'] ?? '') === '') {
-                $data['code'] = sprintf('EQ-%04d', $next++);
+                $data['code'] = Equipment::formatCode($next++);
             }
 
             if ($row['exists']) {
@@ -441,13 +441,5 @@ class EquipmentImporter
         $value = trim((string) $value);
 
         return $value === '' ? null : $value;
-    }
-
-    private function nextCodeNumber(): int
-    {
-        $max = Equipment::where('code', 'like', 'EQ-%')->pluck('code')
-            ->map(fn (string $code) => preg_match('/^EQ-(\d+)$/', $code, $m) ? (int) $m[1] : 0)->max();
-
-        return ((int) $max) + 1;
     }
 }

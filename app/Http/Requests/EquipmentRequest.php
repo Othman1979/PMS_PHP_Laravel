@@ -33,7 +33,7 @@ class EquipmentRequest extends FormRequest
         $file = ['nullable', 'file', 'max:'.config('cmms.upload_max_kb'), 'extensions:'.implode(',', config('cmms.upload_extensions'))];
 
         return [
-            'code' => ['required', 'string', 'max:50', Rule::unique('equipment', 'code')->ignore($this->route('equipment'))],
+            'code' => [$this->route('equipment') ? 'required' : 'nullable', 'string', 'max:50', Rule::unique('equipment', 'code')->ignore($this->route('equipment'))],
             'name' => ['required', 'string', 'max:200'],
             'category' => ['required', Rule::enum(EquipmentCategory::class)],
             'department_id' => ['required', Rule::exists('departments', 'id')],

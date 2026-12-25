@@ -13,6 +13,7 @@ use App\Models\Equipment;
 use App\Services\FileUploadService;
 use App\Services\QrCodeService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Throwable;
 
 class EquipmentController extends Controller
 {
@@ -105,10 +107,10 @@ class EquipmentController extends Controller
     {
         return view('equipment.form', [
             'equipment' => new Equipment([
-                'code' => sprintf('EQ-%04d', Equipment::count() + 1),
                 'status' => EquipmentStatus::Working,
                 'category' => EquipmentCategory::Refrigeration,
             ]),
+            'nextCode' => Equipment::nextCode(),
             'departments' => Department::active()->ordered()->get(),
         ]);
     }
@@ -123,7 +125,12 @@ class EquipmentController extends Controller
         }
         $data = [...$data, ...$this->foodSafetyDocuments($request)];
 
-        $equipment = Equipment::create($data);
+        $equipment = filled($data['code'] ?? null) ? Equipment::create($data) : retry(
+            3,
+            fn () => Equipment::create([...$data, 'code' => Equipment::nextCode()]),
+            0,
+            fn (Throwable $e) => $e instanceof UniqueConstraintViolationException,
+        );
         ActivityLog::record('equipment_created', $equipment, $equipment->code.' — '.$equipment->name);
 
         return redirect()->route('equipment.show', $equipment)->with('ok', __('Saved'));

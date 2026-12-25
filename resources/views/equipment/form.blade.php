@@ -19,8 +19,9 @@
         <div class="row g-3">
             <div class="col-md-4">
                 <label class="form-label" for="code">{{ __('Code') }}</label>
-                <input id="code" name="code" value="{{ $val('code') }}" class="form-control @error('code') is-invalid @enderror" required maxlength="50">
+                <input id="code" name="code" value="{{ $val('code') }}" class="form-control @error('code') is-invalid @enderror" placeholder="{{ $nextCode ?? '' }}" @required($isEdit) maxlength="50">
                 @error('code')<span class="text-danger small">{{ $message }}</span>@enderror
+                @unless ($isEdit)<div class="form-text">{{ __('CodeHint') }}</div>@endunless
             </div>
             <div class="col-md-4">
                 <label class="form-label" for="name">{{ __('Name') }}</label>
