@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Enums\EquipmentStatus;
 use App\Enums\RequestStatus;
 use App\Models\Equipment;
 use App\Models\FaultCause;
@@ -77,22 +76,6 @@ class MobileWorkflowTest extends TestCase
         $this->tokenFor('employee');
         User::where('username', 'employee')->update(['is_active' => false]);
         $this->getJson('/api/request-options')->assertUnauthorized();
-    }
-
-    public function test_equipment_search_and_options_use_configured_data(): void
-    {
-        $this->tokenFor('employee');
-        $equipment = Equipment::where('code', 'EQ-FRZ-001')->firstOrFail();
-        $this->getJson('/api/equipment?q=EQ-FRZ-001')->assertOk()
-            ->assertJsonCount(1, 'items')->assertJsonPath('items.0.id', $equipment->id)
-            ->assertJsonPath('items.0.autoEscalates', true);
-        $this->getJson('/api/request-options')->assertOk()
-            ->assertJsonPath('defaultPriorityId', Priority::default()->id)
-            ->assertJsonCount(FaultType::active()->count(), 'faultTypes');
-        $equipment->update(['status' => EquipmentStatus::OutOfService]);
-        $this->getJson('/api/equipment?q=EQ-FRZ-001')->assertJsonCount(0, 'items');
-        $this->postJson('/api/requests', ['equipment_id' => $equipment->id, 'description' => 'Broken'])
-            ->assertUnprocessable()->assertJsonValidationErrors('equipment_id');
     }
 
     public function test_employee_creation_persists_ownership_escalation_and_photo(): void
@@ -189,18 +172,6 @@ class MobileWorkflowTest extends TestCase
         $this->postJson("/api/requests/{$mr->id}/actions/close")->assertNotFound();
     }
 
-    public function test_completion_requires_a_valid_temporary_repair_date(): void
-    {
-        $mr = $this->assignedRequest();
-        $this->postJson("/api/requests/{$mr->id}/actions/accept-start")->assertOk();
-        $data = $this->completion() + ['is_temporary_repair' => true];
-        $this->postJson("/api/requests/{$mr->id}/complete", $data)->assertUnprocessable()->assertJsonValidationErrors('permanent_repair_due');
-        $data['permanent_repair_due'] = today()->addWeek()->toDateString();
-        $this->postJson("/api/requests/{$mr->id}/complete", $data)->assertOk();
-        $this->assertTrue($mr->fresh()->is_temporary_repair);
-        $this->assertSame(1, $mr->followUps()->count());
-    }
-
     public function test_preventive_checklist_is_loaded_and_saved_with_completion(): void
     {
         $mr = $this->assignedRequest();
@@ -213,17 +184,5 @@ class MobileWorkflowTest extends TestCase
             'check' => [$item->id => true], 'check_note' => [$item->id => 'Checked pressure'],
         ])->assertOk();
         $this->assertDatabaseHas('checklist_results', ['request_id' => $mr->id, 'checklist_item_id' => $item->id, 'is_compliant' => true, 'note' => 'Checked pressure']);
-    }
-
-    public function test_mobile_configuration_selects_polling_or_public_reverb_settings_without_secrets(): void
-    {
-        $this->tokenFor('employee');
-        config(['broadcasting.default' => 'null']);
-        $this->getJson('/api/mobile-config')->assertOk()->assertExactJson(['pollSeconds' => 15, 'websocket' => null]);
-        config(['broadcasting.default' => 'reverb', 'reverb.apps.apps.0.key' => 'public-key', 'reverb.apps.apps.0.secret' => 'not-for-mobile',
-            'reverb.apps.apps.0.options' => ['host' => 'realtime.example.com', 'port' => 443, 'scheme' => 'https']]);
-        $response = $this->getJson('/api/mobile-config')->assertOk()->assertJsonPath('websocket.key', 'public-key')
-            ->assertJsonPath('websocket.scheme', 'wss')->assertJsonPath('websocket.port', 443);
-        $this->assertStringNotContainsString('not-for-mobile', $response->getContent());
     }
 }

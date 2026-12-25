@@ -16,7 +16,6 @@ use App\Services\FileUploadService;
 use App\Support\Input;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,7 +26,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
-use Throwable;
 
 class EquipmentController extends Controller
 {
@@ -104,7 +102,7 @@ class EquipmentController extends Controller
     {
         return view('equipment.form', [
             'equipment' => new Equipment(['status' => EquipmentStatus::Working, 'category' => EquipmentCategory::Refrigeration]),
-            'nextCode' => Equipment::nextCode(),
+            'nextCode' => Equipment::nextNumber(),
             'departments' => Department::choices(),
         ]);
     }
@@ -112,12 +110,7 @@ class EquipmentController extends Controller
     public function store(EquipmentRequest $request): RedirectResponse
     {
         $data = [...$request->equipmentData(), ...$request->uploads($this->files)];
-        $equipment = filled($data['code'] ?? null) ? Equipment::create($data) : retry(
-            3,
-            fn () => Equipment::create([...$data, 'code' => Equipment::nextCode()]),
-            0,
-            fn (Throwable $e) => $e instanceof UniqueConstraintViolationException,
-        );
+        $equipment = DB::transaction(fn () => Equipment::create($data));
 
         return $this->saved('equipment_created', $equipment);
     }
@@ -145,7 +138,7 @@ class EquipmentController extends Controller
     {
         $data = $request->validate([
             'calibrated_at' => ['required', 'date', 'before_or_equal:'.today()->toDateString()],
-            'next_due_date' => ['nullable', 'date', 'after:calibrated_at'],
+            'next_due_date' => [Rule::requiredIf(! $equipment->calibration_interval_days && $request->input('result') !== CalibrationResult::Fail->value), 'nullable', 'date', 'after:calibrated_at'],
             'result' => ['required', Rule::enum(CalibrationResult::class)],
             'provider' => ['nullable', 'string', 'max:200'],
             'certificate_number' => ['nullable', 'string', 'max:100'],
@@ -156,8 +149,8 @@ class EquipmentController extends Controller
         $calibratedAt = Carbon::parse($data['calibrated_at']);
         $nextDue = match (true) {
             isset($data['next_due_date']) => Carbon::parse($data['next_due_date']),
-            (bool) $equipment->calibration_interval_days => $calibratedAt->copy()->addDays($equipment->calibration_interval_days),
-            default => null,
+            $data['result'] === CalibrationResult::Fail->value => $calibratedAt,
+            default => $calibratedAt->copy()->addDays($equipment->calibration_interval_days),
         };
         $certificateUrl = $this->files->url($request->file('certificate'), 'calibration');
 
@@ -178,7 +171,7 @@ class EquipmentController extends Controller
                 ]));
             }
         });
-        ActivityLog::record('equipment_calibrated', $equipment, $equipment->code.' — '.$data['result'].' → '.($nextDue?->toDateString() ?? '-'));
+        ActivityLog::record('equipment_calibrated', $equipment, $equipment->code.' — '.$data['result'].' → '.$nextDue->toDateString());
 
         return redirect()->route('equipment.show', $equipment)->with('ok', __('CalibrationRecorded'));
     }

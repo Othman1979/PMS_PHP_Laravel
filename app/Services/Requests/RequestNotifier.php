@@ -9,6 +9,7 @@ use App\Events\RequestChanged;
 use App\Models\MaintenanceRequest;
 use App\Models\User;
 use App\Services\WebPushService;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
@@ -39,7 +40,8 @@ class RequestNotifier
     public function repairedTemporarily(MaintenanceRequest $request, User $by): void
     {
         $people = $this->involved($request, $by->id)->filter(fn (User $user) => $user->hasRole(Role::Admin, Role::Coordinator, Role::FoodSafety));
-        $this->send($request, $people, 'Push_TemporaryRepairTitle', str_replace('{0}', $request->permanent_repair_due->toDateString(), __('TemporaryRepairNote')));
+        $this->send($request, $people, 'Push_TemporaryRepairTitle',
+            fn (): string => str_replace('{0}', $request->permanent_repair_due->toDateString(), __('TemporaryRepairNote')));
     }
 
     public function changed(MaintenanceRequest $request, RequestStatus $from, RequestStatus $to, ?User $by, ?string $note): void
@@ -62,8 +64,9 @@ class RequestNotifier
 
         match ($to) {
             RequestStatus::Assigned => [
-                $this->send($request, $technicians, 'Push_AssignedTitle', $note),
-                $this->send($request, $staff, 'Push_AssignedStaffTitle', $note, withTechnician: true),
+                /* The note of an automatic assignment says nothing about the fault. */
+                $this->send($request, $technicians, 'Push_AssignedTitle', $by === null ? null : $note),
+                $this->send($request, $staff, 'Push_AssignedStaffTitle', $by === null ? null : $note, withTechnician: true),
                 $this->send($request, $requesterSide, 'Push_RequesterAssignedTitle', withTechnician: true),
             ],
             RequestStatus::Accepted => $this->send($request, $staff, 'Push_AcceptedTitle', $note, withTechnician: true),
@@ -93,8 +96,11 @@ class RequestNotifier
             ->get(['id', 'role', 'department_id', 'locale']);
     }
 
-    /** @param  Collection<int, User>  $people */
-    private function send(MaintenanceRequest $request, Collection $people, string $titleKey, ?string $note = null, bool $withTechnician = false, bool $withPriority = false): void
+    /**
+     * @param  Collection<int, User>  $people
+     * @param  Closure(): string|string|null  $note  a closure is written in the language of each person
+     */
+    private function send(MaintenanceRequest $request, Collection $people, string $titleKey, Closure|string|null $note = null, bool $withTechnician = false, bool $withPriority = false): void
     {
         $this->push->sendTo($people, function () use ($request, $titleKey, $note, $withTechnician, $withPriority): array {
             $title = __($titleKey).' '.$request->request_number;
@@ -105,7 +111,7 @@ class RequestNotifier
             return [$title, implode('', [
                 $withTechnician && $request->assignedTechnician !== null ? $request->assignedTechnician->full_name.' | ' : '',
                 filled($what = $request->equipment?->name ?? $request->department?->localized_name) ? $what.' — ' : '',
-                Str::limit(filled($note) ? trim($note) : $request->description, 120),
+                Str::limit(filled($text = value($note)) ? trim($text) : $request->description, 120),
             ])];
         }, route('requests.show', $request, false), 'request-'.$request->id);
     }

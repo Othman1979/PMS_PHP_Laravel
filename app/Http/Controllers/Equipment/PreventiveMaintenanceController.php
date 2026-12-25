@@ -67,6 +67,7 @@ class PreventiveMaintenanceController extends Controller
     public function markDone(PreventiveMaintenancePlan $plan): RedirectResponse
     {
         $plan->update(['last_executed_date' => today(), 'next_due_date' => today()->addDays($plan->frequency_days)]);
+        $plan->equipment->update(['last_maintenance_date' => today()]);
 
         return $this->back('Saved');
     }

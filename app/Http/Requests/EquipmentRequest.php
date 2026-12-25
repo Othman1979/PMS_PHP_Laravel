@@ -23,11 +23,6 @@ class EquipmentRequest extends FormRequest
         'conformity_doc' => ['conformity', 'conformity_doc_url'],
     ];
 
-    public function authorize(): bool
-    {
-        return $this->user()->canManage();
-    }
-
     protected function prepareForValidation(): void
     {
         foreach (['has_warranty', 'food_contact', 'is_critical', 'hygienic_design', 'is_measuring_device'] as $checkbox) {
@@ -121,10 +116,25 @@ class EquipmentRequest extends FormRequest
         if (! $data['is_measuring_device']) {
             $data = [...$data, 'calibration_interval_days' => null, 'last_calibration_date' => null,
                 'next_calibration_date' => null, 'calibration_provider' => null];
-        } elseif (empty($data['next_calibration_date']) && ! empty($data['last_calibration_date']) && ! empty($data['calibration_interval_days'])) {
+        } elseif ((empty($data['next_calibration_date']) || $this->hasOldCalibrationDate($data)) && ! empty($data['last_calibration_date']) && ! empty($data['calibration_interval_days'])) {
             $data['next_calibration_date'] = Carbon::parse($data['last_calibration_date'])->addDays((int) $data['calibration_interval_days'])->toDateString();
         }
 
         return $data;
+    }
+
+    /**
+     * The last date or the interval was changed, and the next date is still the one the form was opened with.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function hasOldCalibrationDate(array $data): bool
+    {
+        $equipment = $this->route('equipment');
+
+        return $equipment instanceof Equipment
+            && $data['next_calibration_date'] === $equipment->next_calibration_date?->toDateString()
+            && ($data['last_calibration_date'] !== $equipment->last_calibration_date?->toDateString()
+                || (int) $data['calibration_interval_days'] !== $equipment->calibration_interval_days);
     }
 }

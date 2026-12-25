@@ -60,6 +60,9 @@ class UserGroupController extends Controller
         if ($group->default_for_role !== null) {
             return redirect()->route('groups.index')->with('err', __('Error_DefaultGroupLocked'));
         }
+        if ($group->users()->exists()) {
+            return redirect()->route('groups.index')->with('err', __('Error_InUse'));
+        }
         ActivityLog::record('group_deleted', $group, $group->name_en);
         $group->delete();
         UserGroup::flushCache();

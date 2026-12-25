@@ -33,7 +33,11 @@
         const text = search.value.trim();
         const isUnchanged = id.value !== '' && text !== '' && text === search.defaultValue;
         if (!isUnchanged) id.value = partOptions.find(option => option.value === text)?.dataset.id ?? '';
-        search.classList.toggle('is-invalid', text !== '' && id.value === '');
+        const quantity = row.querySelector('.part-qty');
+        const isMissing = id.value === '' && (text !== '' || quantity.value !== '');
+        search.classList.toggle('is-invalid', isMissing);
+        search.setCustomValidity(isMissing ? container.dataset.pick : '');
+        quantity.required = id.value !== '';
     }
 
     function addRow() {
@@ -97,8 +101,9 @@
         save();
     });
     container.addEventListener('input', e => {
-        if (e.target.classList.contains('part-search')) syncPart(e.target.closest('.part-row'));
+        syncPart(e.target.closest('.part-row'));
     });
+    form.addEventListener('invalid', () => { more.open = true; }, true);
     temporary.addEventListener('change', syncTemporary);
     document.getElementById('addPart').addEventListener('click', addRow);
     document.getElementById('draftDiscard').addEventListener('click', () => {

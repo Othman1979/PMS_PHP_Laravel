@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Requests;
 
-use App\Enums\EquipmentStatus;
 use App\Enums\RequestStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
@@ -35,7 +34,7 @@ class RequestController extends Controller
     {
         return view('requests.create', [
             'departments' => Department::choices()->sortBy('id'),
-            'equipment' => Equipment::query()->with('department')->where('status', '!=', EquipmentStatus::OutOfService)->orderBy('code')->get(),
+            'equipment' => Equipment::query()->with('department')->inService()->orderBy('code')->get(),
             'selectedEquipment' => $request->integer('equipment_id') ?: null,
             'defaultDepartment' => $request->user()->department_id,
             'priorities' => Priority::choices(),

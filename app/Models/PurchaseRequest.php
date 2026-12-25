@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PurchaseRequestStatus;
+use App\Models\Concerns\Numbered;
 use Closure;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,13 @@ use Illuminate\Support\Facades\DB;
 #[Fillable(['number', 'created_by_id', 'reason', 'status', 'decision_by_id', 'decision_at', 'decision_note'])]
 class PurchaseRequest extends Model
 {
+    use Numbered;
+
+    protected static function numbering(): array
+    {
+        return ['column' => 'number', 'series' => 'PR-'.now()->year.'-', 'digits' => 5];
+    }
+
     protected function casts(): array
     {
         return ['status' => PurchaseRequestStatus::class, 'decision_at' => 'datetime'];

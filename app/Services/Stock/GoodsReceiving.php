@@ -30,7 +30,6 @@ class GoodsReceiving
                 'received_by_id' => $userId,
                 'attachment_url' => $this->files->url($invoice, 'receipts'),
             ]);
-            $receipt->update(['number' => sprintf('GR-%s-%05d', $receipt->received_at->format('Y'), $receipt->id)]);
             foreach ($lines as $line) {
                 $this->add($receipt, $line);
             }
@@ -46,11 +45,13 @@ class GoodsReceiving
         $quantity = (int) $line['quantity'];
         $price = (float) ($line['unit_price'] ?? 0);
         $part = $this->part($line, $price);
+        /* A delivery without a price says nothing about the cost, so the stock keeps the one it has. */
+        $cost = $price > 0 ? $price : (float) $part->unit_cost;
         $total = $part->quantity + $quantity;
-        $part->unit_cost = round($total > 0 ? ($part->quantity * (float) $part->unit_cost + $quantity * $price) / $total : $price, 2);
+        $part->unit_cost = round($total > 0 ? ($part->quantity * (float) $part->unit_cost + $quantity * $cost) / $total : $cost, 2);
 
         StockLedger::move($part, $quantity, StockMovementType::Receipt, $receipt->received_by_id, [
-            'unit_cost' => $price,
+            'unit_cost' => $cost,
             'goods_receipt_id' => $receipt->id,
             'note' => $receipt->supplier,
         ]);
@@ -65,7 +66,7 @@ class GoodsReceiving
     }
 
     /**
-     * The chosen part, one with the same name, or a new one, updated with the details written on the delivery.
+     * The chosen part, one with the same name, or a new one, updated with the details written on the delivery. A part keeps the number it has.
      *
      * @param  array<string, mixed>  $line
      */
@@ -78,6 +79,6 @@ class GoodsReceiving
         }
         $part ??= new SparePart(['name' => $name, 'quantity' => 0, 'unit_cost' => $price, 'minimum_quantity' => 0]);
 
-        return $part->fill(Arr::whereNotNull(Arr::only($line, ['part_number', 'manufacturer', 'unit'])));
+        return $part->fill(Arr::whereNotNull(Arr::only($line, [...($part->exists ? [] : ['part_number']), 'manufacturer', 'unit'])));
     }
 }

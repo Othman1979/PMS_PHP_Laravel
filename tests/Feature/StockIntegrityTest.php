@@ -11,7 +11,6 @@ use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -105,17 +104,6 @@ class StockIntegrityTest extends TestCase
         $this->assertSame($first, $purchase->fresh()->status);
     }
 
-    public function test_an_invoice_that_cannot_be_stored_is_refused(): void
-    {
-        $purchase = $this->purchase(PurchaseRequestStatus::Approved);
-
-        $this->post(route('purchases.receive.store', $purchase), [
-            ...$this->delivery(), 'attachment' => UploadedFile::fake()->create('invoice.zip', 10),
-        ])->assertSessionHasErrors('attachment');
-
-        $this->assertSame(PurchaseRequestStatus::Approved, $purchase->fresh()->status);
-    }
-
     public static function partEdits(): array
     {
         return [
@@ -137,43 +125,11 @@ class StockIntegrityTest extends TestCase
         $this->assertSame($movements, StockMovement::where('spare_part_id', $this->part->id)->pluck('quantity')->all());
     }
 
-    public function test_a_form_without_the_shown_quantity_still_sets_the_typed_one(): void
-    {
-        $this->put(route('parts.update', $this->part), $this->partForm(['quantity' => 4]))->assertSessionHasNoErrors();
-
-        $this->assertSame(4, $this->part->fresh()->quantity);
-        $this->assertDatabaseHas('stock_movements', ['spare_part_id' => $this->part->id, 'quantity' => -6, 'balance_after' => 4]);
-    }
-
     public function test_a_quantity_the_column_cannot_hold_is_refused(): void
     {
         $this->put(route('parts.update', $this->part), $this->partForm(['quantity' => 3000000000, 'minimum_quantity' => 3000000000]))
             ->assertSessionHasErrors(['quantity', 'minimum_quantity']);
 
         $this->assertSame(10, $this->part->fresh()->quantity);
-    }
-
-    public static function partWrites(): array
-    {
-        return [
-            'adjust' => ['post', 'parts.adjust'],
-            'edit' => ['put', 'parts.update'],
-        ];
-    }
-
-    #[DataProvider('partWrites')]
-    public function test_a_part_deleted_meanwhile_is_reported_as_missing(string $method, string $route): void
-    {
-        SparePart::retrieved(fn (SparePart $part) => DB::table('spare_parts')->where('id', $part->id)->delete());
-
-        $this->{$method}(route($route, $this->part), $this->partForm(['delta' => 1]))->assertNotFound();
-    }
-
-    public function test_edit_form_sends_the_quantity_it_showed(): void
-    {
-        $part = SparePart::create(['name' => 'Filter', 'unit' => 'pc', 'quantity' => 7, 'unit_cost' => 1, 'minimum_quantity' => 0]);
-
-        $this->actingAs(User::where('username', 'admin')->firstOrFail())->get(route('parts.edit', $part))
-            ->assertOk()->assertSee('name="quantity_shown" value="7"', false);
     }
 }

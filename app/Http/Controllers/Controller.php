@@ -2,4 +2,16 @@
 
 namespace App\Http\Controllers;
 
-abstract class Controller {}
+use App\Models\MaintenanceRequest;
+use Illuminate\Http\RedirectResponse;
+
+abstract class Controller
+{
+    /** Back to the request, saying so when someone else changed it first and nothing was done. */
+    protected function toRequest(MaintenanceRequest $request, bool $done = true): RedirectResponse
+    {
+        $redirect = redirect()->route('requests.show', $request);
+
+        return $done ? $redirect : $redirect->with('err', __('Error_StateChanged'))->withInput();
+    }
+}

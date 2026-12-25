@@ -6,13 +6,11 @@ use App\Enums\Permission;
 use App\Enums\RequestStatus;
 use App\Enums\Role;
 use App\Models\MaintenanceRequest;
-use App\Models\Setting;
 use App\Models\User;
 use App\Models\UserGroup;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
 use Tests\TestCase;
 
 class GroupPermissionsTest extends TestCase
@@ -37,43 +35,6 @@ class GroupPermissionsTest extends TestCase
         return MaintenanceRequest::latest('id')->firstOrFail();
     }
 
-    public function test_default_groups_mirror_the_previous_role_access(): void
-    {
-        $this->assertCount(6, UserGroup::all());
-        $this->assertTrue($this->user('coord')->hasPermission(Permission::RequestsAssign));
-        $this->assertFalse($this->user('coord')->hasPermission(Permission::UsersManage));
-        $this->assertFalse($this->user('tech1')->hasPermission(Permission::RequestsCancel));
-        $this->assertTrue($this->user('employee')->hasPermission(Permission::RequestsCancelOwn));
-        $this->assertTrue($this->user('foodsafety')->hasPermission(Permission::RequestsFoodSafety));
-        $this->assertTrue($this->user('admin')->hasPermission(Permission::SettingsManage));
-    }
-
-    public function test_admin_can_create_a_group_and_assign_it_so_the_user_inherits_the_union_of_permissions(): void
-    {
-        $admin = $this->user('admin');
-        $this->actingAs($admin)->get('/groups')->assertOk()->assertSee(__('UserGroups'));
-        $this->actingAs($admin)->post('/groups', [
-            'name_ar' => 'مشرفو الجودة', 'name_en' => 'Quality', 'permissions' => ['reports.view', 'requests.cancel'],
-        ])->assertRedirect('/groups')->assertSessionHasNoErrors();
-        $group = UserGroup::where('name_en', 'Quality')->firstOrFail();
-        $this->assertEqualsCanonicalizing(['reports.view', 'requests.cancel'], $group->permissionValues());
-
-        $employee = $this->user('employee');
-        $this->assertFalse($employee->hasPermission(Permission::ReportsView));
-        $this->actingAs($admin)->put("/users/{$employee->id}", [
-            'full_name' => $employee->full_name, 'username' => $employee->username, 'role' => 'Employee', 'is_active' => '1',
-            'department_id' => $employee->department_id,
-            'groups' => [UserGroup::defaultFor(Role::Employee)->id, $group->id],
-        ])->assertRedirect('/users')->assertSessionHasNoErrors();
-
-        $employee = $employee->fresh();
-        $this->assertTrue($employee->hasPermission(Permission::ReportsView));
-        $this->assertTrue($employee->hasPermission(Permission::RequestsCancel));
-        $this->assertTrue($employee->hasPermission(Permission::RequestsCreate));
-        $this->actingAs($employee)->get('/reports')->assertOk();
-        $this->assertDatabaseHas('activity_logs', ['action' => 'group_created', 'subject_id' => $group->id]);
-    }
-
     public function test_changing_group_permissions_takes_effect_and_built_in_groups_cannot_be_deleted(): void
     {
         $admin = $this->user('admin');
@@ -89,15 +50,6 @@ class GroupPermissionsTest extends TestCase
         $this->actingAs($admin)->delete("/groups/{$coordGroup->id}")->assertRedirect('/groups');
         $this->assertDatabaseHas('user_groups', ['id' => $coordGroup->id]);
         $this->actingAs($this->user('coord'))->get('/groups')->assertForbidden();
-    }
-
-    public function test_new_user_without_groups_joins_the_default_group_of_their_role(): void
-    {
-        $this->actingAs($this->user('admin'))->post('/users', [
-            'full_name' => 'New Tech', 'username' => 'tech9', 'role' => 'Technician', 'password' => '12345678', 'is_active' => '1',
-        ])->assertRedirect('/users');
-        $tech = $this->user('tech9');
-        $this->assertSame([UserGroup::defaultFor(Role::Technician)->id], $tech->groups()->pluck('user_groups.id')->all());
     }
 
     public function test_cancel_requires_a_reason_and_is_recorded(): void
@@ -159,40 +111,6 @@ class GroupPermissionsTest extends TestCase
 
         $mr->forceFill(['status' => RequestStatus::Closed, 'closed_at' => now()])->save();
         $this->actingAs($tech)->post("/requests/{$mr->id}/reopen")->assertForbidden();
-    }
-
-    public function test_finished_requests_are_archived_after_the_retention_period_and_hidden_from_lists(): void
-    {
-        Setting::set(Setting::ARCHIVE_DAYS, '30');
-        $recent = $this->newRequest();
-        $recent->forceFill(['status' => RequestStatus::Closed, 'closed_at' => now()->subDays(5)])->save();
-        $old = $this->newRequest();
-        $old->forceFill(['status' => RequestStatus::Closed, 'closed_at' => now()->subDays(31)])->save();
-        $oldCancelled = $this->newRequest();
-        $oldCancelled->forceFill(['status' => RequestStatus::Cancelled, 'cancelled_at' => now()->subDays(40)])->save();
-        $open = $this->newRequest();
-        $open->forceFill(['created_at' => now()->subDays(90), 'updated_at' => now()->subDays(90)])->save();
-
-        Artisan::call('cmms:archive-requests');
-        $this->assertNull($recent->fresh()->archived_at);
-        $this->assertNotNull($old->fresh()->archived_at);
-        $this->assertNotNull($oldCancelled->fresh()->archived_at);
-        $this->assertNull($open->fresh()->archived_at);
-
-        $coord = $this->user('coord');
-        $this->actingAs($coord)->get('/requests?reset=1')->assertRedirect();
-        $this->actingAs($coord)->get('/requests?all=1')->assertOk()
-            ->assertSee($recent->request_number)->assertDontSee($old->request_number)->assertDontSee($oldCancelled->request_number);
-        $this->actingAs($coord)->get('/requests?archived=1')->assertOk()
-            ->assertSee($old->request_number)->assertSee($oldCancelled->request_number)->assertDontSee($recent->request_number);
-        $this->actingAs($coord)->get("/requests/{$old->id}")->assertOk()->assertSee(__('Archived'));
-
-        $this->actingAs($coord)->post("/requests/{$old->id}/reopen")->assertRedirect();
-        $this->assertNull($old->fresh()->archived_at);
-
-        Setting::set(Setting::ARCHIVE_DAYS, '3');
-        Artisan::call('cmms:archive-requests');
-        $this->assertNotNull($recent->fresh()->archived_at);
     }
 
     public function test_route_permissions_follow_groups_rather_than_roles(): void

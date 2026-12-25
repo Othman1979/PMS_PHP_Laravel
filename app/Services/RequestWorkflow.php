@@ -59,6 +59,7 @@ class RequestWorkflow
 
     /**
      * A fault on CCP/oPRP or critical equipment always affects food safety, and any food-safety fault gets the critical priority.
+     * Planned maintenance is not a fault and keeps its own priority.
      *
      * @param  list<UploadedFile>  $files
      */
@@ -66,7 +67,7 @@ class RequestWorkflow
         Priority $priority, array $files = [], bool $preventive = false, ?int $planId = null, ?int $faultTypeId = null,
         bool $foodSafetyImpact = false, ?int $followUpOfId = null, ?Carbon $dueAt = null, ?string $location = null): MaintenanceRequest
     {
-        $foodSafetyImpact = $foodSafetyImpact || ($equipment?->autoEscalatesFoodSafety() ?? false);
+        $foodSafetyImpact = $foodSafetyImpact || (! $preventive && ($equipment?->autoEscalatesFoodSafety() ?? false));
         $critical = $foodSafetyImpact ? Priority::criticalForFoodSafety() : null;
         $escalationNote = null;
         if ($critical !== null && $critical->rank > $priority->rank) {
@@ -91,7 +92,6 @@ class RequestWorkflow
                 'food_safety_impact' => $foodSafetyImpact,
                 'follow_up_of_id' => $followUpOfId,
             ]);
-            $request->update(['request_number' => sprintf('MR-%s-%05d', $request->created_at->format('Y'), $request->id)]);
             $this->record($request, null, RequestStatus::New, $user, $escalationNote);
 
             return $request;
@@ -139,7 +139,10 @@ class RequestWorkflow
             $request->fill($from === $to ? [] : match ($to) {
                 RequestStatus::Accepted => ['accepted_at' => now()],
                 RequestStatus::InProgress => ['started_at' => $request->started_at ?? now()],
-                RequestStatus::Closed => ['closed_at' => now()],
+                RequestStatus::Closed => [
+                    'closed_at' => now(),
+                    'completed_at' => $request->completed_at ?? $request->timeline()->where('status_to', RequestStatus::Completed)->max('changed_at'),
+                ],
                 default => [],
             });
             $request->status = $to;
@@ -220,7 +223,10 @@ class RequestWorkflow
         $from = $request->status;
         $changed = array_keys($request->fill($data)->getDirty());
         if ($request->isDirty('equipment_id')) {
-            $request->fill(['released_at' => null, 'released_by_id' => null, 'release_checklist' => null, 'release_notes' => null, 'preventive_maintenance_plan_id' => null]);
+            $request->unsetRelation('equipment')->fill([
+                'released_at' => null, 'released_by_id' => null, 'release_checklist' => null, 'release_notes' => null, 'preventive_maintenance_plan_id' => null,
+                'is_under_warranty' => $request->equipment?->isUnderWarranty() ?? false,
+            ]);
         }
         if ($to !== $from) {
             $changed[] = 'status';

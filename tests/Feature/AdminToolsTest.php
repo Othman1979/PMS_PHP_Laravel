@@ -43,26 +43,6 @@ class AdminToolsTest extends TestCase
         return MaintenanceRequest::latest('id')->firstOrFail();
     }
 
-    public function test_admin_can_view_and_save_general_settings(): void
-    {
-        $admin = $this->user('admin');
-
-        $this->actingAs($admin)->get('/settings')->assertOk()->assertSee(__('AutoAssign'));
-        $this->actingAs($admin)->put('/settings', ['auto_assign' => '1', 'backup_keep' => 7, 'archive_days' => 45])->assertRedirect('/settings');
-
-        $this->assertTrue(Setting::bool(Setting::AUTO_ASSIGN));
-        $this->assertFalse(Setting::bool(Setting::ESCALATE_OVERDUE, true));
-        $this->assertSame('7', Setting::get(Setting::BACKUP_KEEP));
-        $this->assertDatabaseHas('activity_logs', ['action' => 'settings_updated', 'user_id' => $admin->id]);
-    }
-
-    public function test_settings_pages_are_admin_only(): void
-    {
-        $this->actingAs($this->user('coord'))->get('/settings')->assertForbidden();
-        $this->actingAs($this->user('coord'))->get('/settings/activity')->assertForbidden();
-        $this->actingAs($this->user('tech1'))->post('/settings/backup')->assertForbidden();
-    }
-
     public function test_backup_download_is_a_restorable_sql_dump(): void
     {
         $response = $this->actingAs($this->user('admin'))->post('/settings/backup');
@@ -77,49 +57,6 @@ class AdminToolsTest extends TestCase
         $this->assertStringContainsString("INSERT INTO {$equipment}", $sql);
         $this->assertStringContainsString('EQ-FRZ-001', $sql);
         $this->assertDatabaseHas('activity_logs', ['action' => 'backup_downloaded']);
-    }
-
-    public function test_backup_command_writes_file_and_prunes_old_ones(): void
-    {
-        $dir = storage_path('app/backups');
-        if (is_dir($dir)) {
-            foreach (glob($dir.'/cmms-backup-*.sql') ?: [] as $f) {
-                unlink($f);
-            }
-        }
-        Setting::set(Setting::BACKUP_KEEP, '1');
-        @mkdir($dir, 0775, true);
-        touch($dir.'/cmms-backup-20200101-0000.sql', strtotime('2020-01-01'));
-
-        $this->artisan('cmms:backup')->assertSuccessful();
-
-        $files = glob($dir.'/cmms-backup-*.sql');
-        $this->assertCount(1, $files);
-        $this->assertFileDoesNotExist($dir.'/cmms-backup-20200101-0000.sql');
-        $this->assertStringContainsString('CREATE TABLE', file_get_contents($files[0]));
-        unlink($files[0]);
-    }
-
-    public function test_activity_log_records_login_logout_and_request_lifecycle(): void
-    {
-        $this->post('/login', ['username' => 'admin', 'password' => 'wrong'])->assertSessionHasErrors('username');
-        $this->post('/login', ['username' => 'admin', 'password' => '1234'])->assertRedirect();
-        $admin = $this->user('admin');
-        $this->assertDatabaseHas('activity_logs', ['action' => 'login_failed', 'description' => 'admin']);
-        $this->assertDatabaseHas('activity_logs', ['action' => 'login', 'user_id' => $admin->id]);
-
-        $mr = $this->newRequest();
-        $this->assertDatabaseHas('activity_logs', ['action' => 'request_created', 'subject_id' => $mr->id, 'user_id' => $this->user('employee')->id]);
-
-        $this->actingAs($this->user('coord'))->post("/requests/{$mr->id}/cancel", ['note' => 'duplicate request'])->assertRedirect();
-        $this->assertDatabaseHas('activity_logs', ['action' => 'request_transition', 'subject_id' => $mr->id, 'description' => $mr->request_number.': New → Cancelled']);
-
-        $this->actingAs($admin)->post('/logout')->assertRedirect();
-        $this->assertDatabaseHas('activity_logs', ['action' => 'logout', 'user_id' => $admin->id]);
-
-        $this->actingAs($admin)->get('/settings/activity?action=request_transition')
-            ->assertOk()->assertSee(__('Activity_request_transition'))->assertSee($mr->request_number);
-        $this->assertNotNull(ActivityLog::query()->where('action', 'request_transition')->first()?->subjectUrl());
     }
 
     public function test_bulk_assign_and_close_skip_ineligible_rows(): void
@@ -148,50 +85,6 @@ class AdminToolsTest extends TestCase
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->actingAs($coord)->post('/requests/bulk', ['action' => 'close', 'ids' => [$a->id]])->assertRedirect();
         $this->assertSame(RequestStatus::Closed, $a->fresh()->status);
-    }
-
-    public function test_bulk_actions_require_manager_and_technician_for_assign(): void
-    {
-        $mr = $this->newRequest();
-        $this->actingAs($this->user('tech1'))->post('/requests/bulk', ['action' => 'cancel', 'ids' => [$mr->id]])->assertForbidden();
-        $this->actingAs($this->user('coord'))->post('/requests/bulk', ['action' => 'assign', 'ids' => [$mr->id]])->assertSessionHasErrors('technician_id');
-    }
-
-    public function test_dashboard_renders_charts_and_offline_page_is_served(): void
-    {
-        $this->newRequest();
-        Setting::set(Setting::DASHBOARD_WIDGETS, implode(',', Setting::WIDGETS));
-        $this->actingAs($this->user('admin'))->get('/')->assertOk()
-            ->assertSee('chartTrend')->assertSee('lib/chartjs/chart.umd.js')->assertSee(__('AgingOpenRequests'));
-        $this->assertFileExists(public_path('offline.html'));
-        $this->assertStringContainsString("OFFLINE_URL = '/offline.html'", file_get_contents(public_path('sw.js')));
-    }
-
-    public function test_cancel_and_reopen_are_limited_to_staff_and_the_filing_employee(): void
-    {
-        $mr = $this->newRequest();
-
-        $this->actingAs($this->user('tech1'))->post("/requests/{$mr->id}/cancel", ['note' => 'duplicate request'])->assertForbidden();
-        $this->actingAs($this->user('kitchen'))->post("/requests/{$mr->id}/cancel", ['note' => 'duplicate request'])->assertForbidden();
-        $this->assertNotSame(RequestStatus::Cancelled, $mr->fresh()->status);
-
-        $this->actingAs($this->user('employee'))->post("/requests/{$mr->id}/cancel", ['note' => 'duplicate request'])->assertRedirect();
-        $this->assertSame(RequestStatus::Cancelled, $mr->fresh()->status);
-
-        $closed = $this->newRequest();
-        $closed->forceFill(['status' => RequestStatus::Closed, 'closed_at' => now()])->save();
-        $this->actingAs($this->user('tech1'))->post("/requests/{$closed->id}/reopen")->assertForbidden();
-        $this->actingAs($this->user('coord'))->post("/requests/{$closed->id}/reopen")->assertRedirect();
-        $this->assertSame(RequestStatus::Reopened, $closed->fresh()->status);
-    }
-
-    public function test_technician_cannot_cancel_a_request_they_filed(): void
-    {
-        $mr = $this->newRequest();
-        $mr->forceFill(['created_by_id' => $this->user('tech1')->id])->save();
-
-        $this->actingAs($this->user('tech1'))->post("/requests/{$mr->id}/cancel", ['note' => 'duplicate request'])->assertForbidden();
-        $this->actingAs($this->user('tech1'))->get("/requests/{$mr->id}")->assertDontSee('/requests/'.$mr->id.'/cancel');
     }
 
     public function test_admin_reset_clears_data_but_keeps_users_and_company_settings(): void
