@@ -113,7 +113,7 @@
             'countDepartments' => match (true) {
                 ! $countable => [],
                 $departmentId !== null => [$departmentId],
-                $branchId !== null => \App\Models\Department::query()->withoutEagerLoads()->where('branch_id', $branchId)->pluck('id'),
+                $branchId !== null => \App\Models\Department::remembered()->where('branch_id', $branchId)->pluck('id'),
                 default => null,
             },
             'canInsert' => $countable && $status === null && ! $overdue && ! $foodSafety && $departmentId === null && $branchId === null && $requests->onFirstPage(),

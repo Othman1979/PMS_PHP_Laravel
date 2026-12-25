@@ -2,6 +2,7 @@
 (function () {
     const FORM_PATH = /\/(create|edit|receive|password)\/?$/;
     const closeLabel = document.currentScript.dataset.closeLabel;
+    if (!closeLabel) return;
 
     /* The address of a normal click on a link inside this site, otherwise null. */
     function clickedUrl(e) {
@@ -127,9 +128,11 @@
         else lastFocus?.focus();
     }
 
+    /* Back to the page below: a reload keeps its search and its place. */
     function navigate(href) {
         remove();
-        location.href = href;
+        if (href === location.origin + location.pathname) location.reload();
+        else location.href = href;
     }
 
     window.CmmsFormDialog = { open, close, navigate };

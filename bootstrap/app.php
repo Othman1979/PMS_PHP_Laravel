@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureUserIsDeveloper;
 use App\Http\Middleware\HandleFormDialog;
 use App\Http\Middleware\SendToOwnScreen;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\StartSession;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,7 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->web(append: [SetLocale::class, EnsureUserIsActive::class, HandleFormDialog::class]);
+        $middleware->web(append: [SetLocale::class, EnsureUserIsActive::class, HandleFormDialog::class], replace: [Illuminate\Session\Middleware\StartSession::class => StartSession::class]);
         $middleware->encryptCookies(except: [SetLocale::COOKIE]);
         $middleware->alias([
             'role' => EnsureUserHasRole::class,

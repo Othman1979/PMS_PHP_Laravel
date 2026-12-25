@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasLocalizedName;
+use App\Models\Concerns\Remembered;
+use App\Models\Concerns\RemembersRelated;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['branch_id', 'name_en', 'name_ar', 'is_active'])]
 class Department extends Model
 {
-    use HasLocalizedName;
+    use HasLocalizedName, Remembered, RemembersRelated;
 
     protected $with = ['branch'];
 
@@ -47,12 +49,6 @@ class Department extends Model
     protected function ordered(Builder $query): void
     {
         $query->orderBy('branch_id')->orderBy(static::nameColumn());
-    }
-
-    #[Scope]
-    protected function inBranch(Builder $query, ?int $branchId): void
-    {
-        $query->when($branchId, fn (Builder $q) => $q->where('branch_id', $branchId));
     }
 
     public function getLocalizedNameAttribute(): string

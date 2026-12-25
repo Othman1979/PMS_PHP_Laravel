@@ -9,6 +9,7 @@ use App\Services\Maintenance\PmGenerator;
 use App\Services\RequestWorkflow;
 use App\Services\System\DatabaseBackup;
 use App\Services\System\DataReset;
+use App\Support\AssetBundle;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schedule;
@@ -109,3 +110,8 @@ Artisan::command('cmms:reset-data {--force : Skip the confirmation prompt}', fun
     $deleted = $reset->run();
     $this->info('Deleted '.$deleted.' row(s); users and company settings kept.');
 })->purpose('Delete all operational data, keeping users, departments, settings and lookups');
+
+Artisan::command('cmms:assets', function () {
+    AssetBundle::write();
+    $this->info('Written to public/build.');
+})->purpose('Join the styles and scripts of every page after changing them or using new Bootstrap styles');

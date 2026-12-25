@@ -27,7 +27,7 @@ class CostsReport extends Report
 
     public function rows(ReportFilters $filters): Collection
     {
-        $departments = Department::all()->keyBy('id');
+        $departments = Department::remembered()->keyBy('id');
         $sums = $this->sums($filters->requests(), 'department_id');
         $total = $sums->sum('cost');
 

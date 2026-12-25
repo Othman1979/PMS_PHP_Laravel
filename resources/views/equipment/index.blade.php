@@ -16,7 +16,7 @@
                         <li><a class="dropdown-item" href="{{ route('equipment.import.create') }}">{{ __('ImportEquipment') }}</a></li>
                     </ul>
                 </div>
-                <a class="btn btn-outline-dark" target="_blank" href="{{ route('equipment.labels', request()->only('branch_id', 'department_id', 'category', 'status', 'q')) }}">{{ __('PrintQrLabels') }} ({{ $equipment->count() }})</a>
+                <a class="btn btn-outline-dark" target="_blank" href="{{ route('equipment.labels', request()->only('branch_id', 'department_id', 'category', 'status', 'q')) }}">{{ __('PrintQrLabels') }} ({{ $total }})</a>
                 <a class="btn btn-primary" href="{{ route('equipment.create') }}">+ {{ __('AddEquipment') }}</a>
             </div>
         @endif
@@ -90,10 +90,12 @@
             </tbody>
         </table>
     </div>
+    <x-more-rows :rows="$equipment" />
 
-    @if ($canManage)
-        <x-slot:scripts>
+    <x-slot:scripts>
+        <x-script src="js/pages/long-list.js" />
+        @if ($canManage)
             <x-script src="js/pages/equipment-list.js" />
-        </x-slot:scripts>
-    @endif
+        @endif
+    </x-slot:scripts>
 </x-layouts.app>

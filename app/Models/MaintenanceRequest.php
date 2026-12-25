@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\DepartmentConfirmation;
 use App\Enums\RequestStatus;
+use App\Models\Concerns\RemembersRelated;
 use App\Models\Concerns\RequestAccess;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -24,7 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class MaintenanceRequest extends Model
 {
-    use RequestAccess;
+    use RemembersRelated, RequestAccess;
 
     public const ASSIGNABLE = [RequestStatus::New, RequestStatus::UnderReview, RequestStatus::Reopened];
 

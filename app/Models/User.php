@@ -6,6 +6,7 @@ use App\Enums\EquipmentCategory;
 use App\Enums\Permission;
 use App\Enums\Role;
 use App\Enums\TechnicianTrade;
+use App\Models\Concerns\RemembersRelated;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -23,7 +24,7 @@ use Illuminate\Support\Collection;
 class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory;
+    use HasFactory, RemembersRelated;
 
     protected function casts(): array
     {

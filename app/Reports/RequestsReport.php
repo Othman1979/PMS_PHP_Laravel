@@ -54,7 +54,7 @@ class RequestsReport extends Report
         $teams = RequestTechnician::query()->toBase()->whereIntegerInRaw('request_id', $requests->pluck('id'))->orderBy('id')
             ->get(['request_id', 'user_id', 'worked_at', 'worked_as_lead'])->groupBy('request_id');
 
-        $departments = $this->lookUp(Department::query(), $requests->pluck('department_id'), fn (Department $d) => $d->localized_name);
+        $departments = Department::remembered()->pluck('localized_name', 'id')->all();
         $equipment = $this->lookUp(Equipment::query()->with('department'), $requests->pluck('equipment_id'),
             fn (Equipment $e) => ['label' => $e->labelWithDepartment(), 'location' => $e->location]);
         $userIds = $requests->pluck('created_by_id')->merge($requests->pluck('assigned_technician_id'))->merge($teams->flatten(1)->pluck('user_id'));
@@ -68,11 +68,11 @@ class RequestsReport extends Report
                 'participant' => $user->full_name.' ('.__('Participant').$suffix,
             ];
         });
-        $priorities = $this->lookUp(Priority::query(), $requests->pluck('priority_id'), fn (Priority $p) => ['label' => $p->label(), 'color' => $p->color]);
-        $faultTypes = $this->lookUp(FaultType::query(), $requests->pluck('fault_type_id'), fn (FaultType $t) => $t->localized_name);
-        $faultCauses = $this->lookUp(FaultCause::query(), $requests->pluck('fault_cause_id'), fn (FaultCause $c) => $c->localized_name);
-        $repairActions = $this->lookUp(RepairAction::query(), $requests->pluck('repair_action_id'), fn (RepairAction $a) => $a->localized_name);
-        $postponeReasons = $this->lookUp(PostponeReason::query(), $requests->pluck('postpone_reason_id'), fn (PostponeReason $r) => $r->localized_name);
+        $priorities = Priority::remembered()->mapWithKeys(fn (Priority $p) => [$p->id => ['label' => $p->label(), 'color' => $p->color]])->all();
+        $faultTypes = FaultType::remembered()->pluck('localized_name', 'id')->all();
+        $faultCauses = FaultCause::remembered()->pluck('localized_name', 'id')->all();
+        $repairActions = RepairAction::remembered()->pluck('localized_name', 'id')->all();
+        $postponeReasons = PostponeReason::remembered()->pluck('localized_name', 'id')->all();
 
         $statuses = [];
         foreach (RequestStatus::cases() as $status) {

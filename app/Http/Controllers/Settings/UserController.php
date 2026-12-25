@@ -12,8 +12,8 @@ use App\Models\User;
 use App\Models\UserGroup;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -97,7 +97,7 @@ class UserController extends Controller
     {
         return view('users.form', [
             'user' => $user,
-            'departments' => Department::active()->orWhereKey($user->department_id)->ordered()->get(),
+            'departments' => Department::choices($user->department_id),
             'roles' => $this->grantableRoles($manager),
             'groups' => $this->grantableGroups($manager),
             'selectedGroups' => old('groups', $user->exists ? $user->groups()->pluck('user_groups.id')->all() : []),

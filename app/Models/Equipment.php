@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\CalibrationStatus;
 use App\Enums\EquipmentCategory;
 use App\Enums\EquipmentStatus;
+use App\Models\Concerns\RemembersRelated;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,6 +24,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class Equipment extends Model
 {
+    use RemembersRelated;
+
     protected $table = 'equipment';
 
     protected function casts(): array

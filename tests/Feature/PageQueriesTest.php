@@ -92,12 +92,12 @@ class PageQueriesTest extends TestCase
         $this->assertContains('preventive_maintenance_plans', $this->tablesReadBy('admin', '/'));
     }
 
-    public function test_completion_lists_are_read_only_for_the_technician_who_can_complete(): void
+    public function test_spare_parts_are_read_only_for_the_technician_who_can_complete(): void
     {
         $mr = $this->newRequest();
         $mr->update(['status' => RequestStatus::InProgress, 'assigned_technician_id' => $this->user('tech1')->id]);
 
-        $this->assertEmpty(array_intersect(['spare_parts', 'fault_types', 'postpone_reasons'], $this->tablesReadBy('coord', "/requests/{$mr->id}")));
-        $this->assertEmpty(array_diff(['spare_parts', 'fault_types', 'postpone_reasons'], $this->tablesReadBy('tech1', "/requests/{$mr->id}")));
+        $this->assertEmpty(array_intersect(['spare_parts'], $this->tablesReadBy('coord', "/requests/{$mr->id}")));
+        $this->assertEmpty(array_diff(['spare_parts'], $this->tablesReadBy('tech1', "/requests/{$mr->id}")));
     }
 }

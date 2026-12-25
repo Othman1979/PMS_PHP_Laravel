@@ -918,5 +918,6 @@
     "Activity_group_created": "إضافة مجموعة صلاحيات",
     "Activity_group_updated": "تعديل مجموعة صلاحيات",
     "Activity_group_deleted": "حذف مجموعة صلاحيات",
-    "ListSeparator": "، "
+    "ListSeparator": "، ",
+    "ShowMore": "عرض المزيد"
 }

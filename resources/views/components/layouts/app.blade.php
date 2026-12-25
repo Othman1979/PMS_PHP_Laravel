@@ -30,24 +30,10 @@
         <div id="toastZone" class="toast-container position-fixed bottom-0 end-0 p-3"></div>
     @endif
 
-    @if ($user || session()->hasAny(['ok', 'err']))
-        <x-script src="lib/bootstrap/dist/js/bootstrap.bundle.min.js" />
-    @endif
-    @if ($user)
-        <x-script src="js/image-resize.js" />
-        <x-script src="js/submit-once.js" />
-        <x-script src="js/form-dialog.js" data-close-label="{{ __('Close') }}" />
-    @endif
     @unless ($inDialog)
-        <x-script src="js/push.js" data-user="{{ $user?->id }}" />
         <x-live-scripts />
     @endunless
-    @if ($showPane)
-        <x-script src="js/navpane.js" />
-    @endif
+    <x-app-script :data-close-label="$user ? __('Close') : null" />
     {{ $scripts ?? '' }}
-    @if ($user)
-        <x-script src="js/combo-select.js" data-empty="{{ __('NoResults') }}" />
-    @endif
 </body>
 </html>

@@ -22,9 +22,9 @@ class DashboardController extends Controller
 
         return view('dashboard.index', [
             'widgets' => $widgets,
-            'branches' => Branch::isMulti() ? Branch::active()->ordered()->get() : collect(),
+            'branches' => Branch::isMulti() ? Branch::choices() : collect(),
             'branchId' => $branchId,
-            'branchDepartmentIds' => $branchId ? Department::query()->withoutEagerLoads()->where('branch_id', $branchId)->pluck('id') : null,
+            'branchDepartmentIds' => $branchId ? Department::remembered()->where('branch_id', $branchId)->pluck('id') : null,
             'now' => now()->toIso8601String(),
             ...(new DashboardData($request->user(), $branchId))->sections($widgets),
         ]);

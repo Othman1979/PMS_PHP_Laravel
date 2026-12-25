@@ -1,6 +1,6 @@
 @props(['title' => null])
 @php
-    use App\Support\Asset;
+    use App\Support\AssetBundle;
     use App\Support\Branding;
 @endphp
 <meta charset="utf-8">
@@ -8,8 +8,7 @@
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>{{ $title ? $title.' - ' : '' }}{{ Branding::name() }}</title>
 <link rel="preload" href="{{ asset('fonts/noto-kufi-arabic/NotoKufiArabic-arabic.woff2') }}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{{ Asset::url(app()->getLocale() === 'ar' ? 'lib/bootstrap/dist/css/bootstrap.rtl.min.css' : 'lib/bootstrap/dist/css/bootstrap.min.css') }}">
-<link rel="stylesheet" href="{{ Asset::url('css/site.css') }}">
+<link rel="stylesheet" href="{{ AssetBundle::url(app()->getLocale() === 'ar' ? 'app.rtl.css' : 'app.css') }}">
 <link rel="manifest" href="{{ route('manifest') }}">
 <meta name="theme-color" content="#f5f4f0">
 <meta name="mobile-web-app-capable" content="yes">
