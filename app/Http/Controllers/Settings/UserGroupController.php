@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Enums\Permission;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\User;
 use App\Models\UserGroup;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,9 +21,9 @@ class UserGroupController extends Controller
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        return $this->form(new UserGroup, []);
+        return $this->form($request->user(), new UserGroup, []);
     }
 
     public function store(Request $request): RedirectResponse
@@ -35,13 +36,16 @@ class UserGroupController extends Controller
         return redirect()->route('groups.index')->with('ok', 'Saved');
     }
 
-    public function edit(UserGroup $group): View
+    public function edit(Request $request, UserGroup $group): View
     {
-        return $this->form($group, $group->permissionValues());
+        abort_unless($group->isGrantableBy($request->user()), 403);
+
+        return $this->form($request->user(), $group, $group->permissionValues());
     }
 
     public function update(Request $request, UserGroup $group): RedirectResponse
     {
+        abort_unless($group->isGrantableBy($request->user()), 403);
         $data = $this->validated($request);
         $group->update($data['attributes']);
         $group->syncPermissions($data['permissions']);
@@ -50,8 +54,9 @@ class UserGroupController extends Controller
         return redirect()->route('groups.index')->with('ok', 'Saved');
     }
 
-    public function destroy(UserGroup $group): RedirectResponse
+    public function destroy(Request $request, UserGroup $group): RedirectResponse
     {
+        abort_unless($group->isGrantableBy($request->user()), 403);
         if ($group->default_for_role !== null) {
             return redirect()->route('groups.index')->with('err', __('Error_DefaultGroupLocked'));
         }
@@ -62,12 +67,18 @@ class UserGroupController extends Controller
         return redirect()->route('groups.index')->with('ok', 'Deleted');
     }
 
+    /** @return list<Permission> */
+    private function grantablePermissions(User $manager): array
+    {
+        return array_values(array_filter(Permission::cases(), fn (Permission $permission) => $permission !== Permission::SettingsManage || $manager->hasPermission($permission)));
+    }
+
     /** @param  list<string>  $selected */
-    private function form(UserGroup $group, array $selected): View
+    private function form(User $manager, UserGroup $group, array $selected): View
     {
         return view('groups.form', [
             'group' => $group,
-            'modules' => Permission::byModule(),
+            'modules' => collect($this->grantablePermissions($manager))->groupBy(fn (Permission $permission) => $permission->module()),
             'selected' => old('permissions', $selected),
         ]);
     }
@@ -80,7 +91,7 @@ class UserGroupController extends Controller
             'name_en' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:500'],
             'permissions' => ['nullable', 'array'],
-            'permissions.*' => ['string', Rule::in(Permission::values())],
+            'permissions.*' => ['string', Rule::in($this->grantablePermissions($request->user()))],
         ]);
 
         return [

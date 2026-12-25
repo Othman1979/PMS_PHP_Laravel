@@ -26,7 +26,7 @@
                             @endforeach
                         </td>
                         <td class="text-nowrap"><span @class(['badge', 'bg-success' => $u->is_active, 'bg-secondary' => ! $u->is_active])>{{ $u->is_active ? __('Active') : __('Inactive') }}</span></td>
-                        <td><a class="btn btn-sm btn-outline-secondary" href="{{ route('users.edit', $u) }}">{{ __('Edit') }}</a></td>
+                        <td>@if (auth()->user()->canManageUser($u))<a class="btn btn-sm btn-outline-secondary" href="{{ route('users.edit', $u) }}">{{ __('Edit') }}</a>@endif</td>
                     </tr>
                 @endforeach
             </tbody>

@@ -32,9 +32,11 @@
                         </td>
                         <td>{{ $g->users_count }}</td>
                         <td class="text-nowrap">
-                            <a class="btn btn-sm btn-outline-secondary" href="{{ route('groups.edit', $g) }}">{{ __('Edit') }}</a>
-                            @if ($g->default_for_role === null)
-                                <x-delete-button :action="route('groups.destroy', $g)" />
+                            @if ($g->isGrantableBy(auth()->user()))
+                                <a class="btn btn-sm btn-outline-secondary" href="{{ route('groups.edit', $g) }}">{{ __('Edit') }}</a>
+                                @if ($g->default_for_role === null)
+                                    <x-delete-button :action="route('groups.destroy', $g)" />
+                                @endif
                             @endif
                         </td>
                     </tr>

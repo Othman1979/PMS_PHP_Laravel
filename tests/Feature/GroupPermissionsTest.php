@@ -203,4 +203,75 @@ class GroupPermissionsTest extends TestCase
         $this->actingAs($this->user('coord'))->get('/settings')->assertForbidden();
         $this->actingAs($this->user('admin'))->get('/settings')->assertOk()->assertSee(__('ArchiveDays'));
     }
+
+    private function userManager(Permission ...$extra): User
+    {
+        $manager = $this->user('coord');
+        $group = UserGroup::create(['name_ar' => 'مستخدمون', 'name_en' => 'Accounts']);
+        $group->syncPermissions([Permission::UsersManage->value, ...array_map(fn (Permission $p) => $p->value, $extra)]);
+        $manager->groups()->attach($group);
+
+        return $manager;
+    }
+
+    /** @return array<string, mixed> */
+    private function newAccount(array $changes = []): array
+    {
+        return ['full_name' => 'New person', 'username' => 'newperson', 'password' => 'secret', 'role' => 'Technician', 'is_active' => '1', ...$changes];
+    }
+
+    public function test_a_user_manager_cannot_create_or_promote_an_admin(): void
+    {
+        foreach ([$this->userManager(), $this->userManager(Permission::SettingsManage)] as $manager) {
+            $this->actingAs($manager->fresh());
+            $this->get('/users/create')->assertOk()->assertDontSee('value="Admin"', false)->assertSee('value="Technician"', false);
+            $this->post('/users', $this->newAccount(['role' => 'Admin']))->assertSessionHasErrors('role');
+            $this->put(route('users.update', $this->user('tech1')), $this->newAccount(['role' => 'Admin']))->assertSessionHasErrors('role');
+        }
+
+        $this->assertSame(1, User::where('role', Role::Admin)->count());
+    }
+
+    public function test_a_user_manager_cannot_change_an_admin_account(): void
+    {
+        $admin = $this->user('admin');
+        $password = $admin->password;
+        $this->actingAs($this->userManager(Permission::SettingsManage));
+
+        $this->get('/users')->assertOk()->assertDontSee(route('users.edit', $admin))->assertSee(route('users.edit', $this->user('tech1')));
+        $this->get(route('users.edit', $admin))->assertForbidden();
+        $this->put(route('users.update', $admin), $this->newAccount(['role' => 'Admin']))->assertForbidden();
+
+        $this->assertSame($password, $admin->fresh()->password);
+    }
+
+    public function test_a_user_manager_cannot_pass_on_the_settings_permission(): void
+    {
+        $manager = $this->userManager();
+        $admins = UserGroup::defaultFor(Role::Admin);
+        $own = UserGroup::where('name_en', 'Accounts')->firstOrFail();
+        $holder = $this->user('kitchen');
+        $holder->groups()->attach($admins);
+        $this->actingAs($manager);
+
+        $this->post('/users', $this->newAccount(['groups' => [$admins->id]]))->assertSessionHasErrors('groups.0');
+        $this->get(route('users.edit', $holder))->assertForbidden();
+        $this->get(route('groups.edit', $admins))->assertForbidden();
+        $this->put(route('groups.update', $admins), ['name_ar' => 'x', 'name_en' => 'x'])->assertForbidden();
+        $this->get(route('groups.edit', $own))->assertOk()->assertDontSee('settings.manage');
+        $this->put(route('groups.update', $own), ['name_ar' => 'x', 'name_en' => 'x', 'permissions' => ['users.manage', 'settings.manage']])->assertSessionHasErrors('permissions.1');
+        $this->post('/groups', ['name_ar' => 'x', 'name_en' => 'x', 'permissions' => ['settings.manage']])->assertSessionHasErrors('permissions.0');
+
+        $this->assertFalse($manager->fresh()->hasPermission(Permission::SettingsManage));
+    }
+
+    public function test_a_user_manager_still_creates_ordinary_accounts_and_an_admin_still_creates_admins(): void
+    {
+        $technicians = UserGroup::defaultFor(Role::Technician);
+        $this->actingAs($this->userManager())->post('/users', $this->newAccount(['groups' => [$technicians->id]]))->assertSessionHasNoErrors()->assertRedirect('/users');
+        $this->assertSame(Role::Technician, $this->user('newperson')->role);
+
+        $this->actingAs($this->user('admin'))->post('/users', $this->newAccount(['username' => 'secondadmin', 'role' => 'Admin']))->assertSessionHasNoErrors();
+        $this->assertTrue($this->user('secondadmin')->isAdmin());
+    }
 }

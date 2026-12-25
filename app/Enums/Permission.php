@@ -40,17 +40,6 @@ enum Permission: string
         return explode('.', $this->value, 2)[0];
     }
 
-    /** @return array<string, list<self>> */
-    public static function byModule(): array
-    {
-        $grouped = [];
-        foreach (self::cases() as $permission) {
-            $grouped[$permission->module()][] = $permission;
-        }
-
-        return $grouped;
-    }
-
     /** @return list<string> */
     public static function values(): array
     {

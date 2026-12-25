@@ -39,6 +39,12 @@ class UserGroup extends Model
         return $this->permissions->pluck('permission')->all();
     }
 
+    /** Nobody passes on the settings permission without having it. */
+    public function isGrantableBy(User $user): bool
+    {
+        return $user->hasPermission(Permission::SettingsManage) || ! in_array(Permission::SettingsManage->value, $this->permissionValues(), true);
+    }
+
     /** @param  list<string>  $permissions */
     public function syncPermissions(array $permissions): void
     {

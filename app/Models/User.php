@@ -135,6 +135,13 @@ class User extends Authenticatable implements HasLocalePreference
         return $this->isAdmin() || $this->permissions()->contains($value);
     }
 
+    /** Admins are changed by admins only, and holders of the settings permission only by other holders. */
+    public function canManageUser(self $user): bool
+    {
+        return $this->isAdmin() || (! $user->isAdmin()
+            && ($this->hasPermission(Permission::SettingsManage) || ! $user->hasPermission(Permission::SettingsManage)));
+    }
+
     public function forgetPermissions(): void
     {
         $this->resolvedPermissions = null;

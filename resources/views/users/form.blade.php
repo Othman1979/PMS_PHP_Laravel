@@ -10,7 +10,7 @@
                 <x-form.input name="username" :label="__('UserName')" :value="$user->username" required autocomplete="off" autocapitalize="none" dir="ltr" />
                 <x-form.input name="phone" :label="__('Phone')" :value="$user->phone" dir="ltr" />
                 <x-form.select name="department_id" :label="__('Department')" :value="$user->department_id" :options="$departments" :placeholder="__('None')" />
-                <x-form.select name="role" :label="__('Role')" :value="$user->role" :options="\App\Enums\Role::cases()" />
+                <x-form.select name="role" :label="__('Role')" :value="$user->role" :options="$roles" />
                 <div class="mb-3">
                     <label class="form-label d-block">{{ __('UserGroups') }}</label>
                     <div class="form-text mb-2">{{ __('UserGroupsHint') }}</div>
