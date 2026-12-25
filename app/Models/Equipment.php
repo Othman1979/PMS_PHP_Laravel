@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\CalibrationStatus;
 use App\Enums\EquipmentCategory;
 use App\Enums\EquipmentStatus;
+use App\Enums\RequestStatus;
 use App\Models\Concerns\RemembersRelated;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'code', 'name', 'category', 'department_id', 'location', 'manufacturer', 'model', 'serial_number',
@@ -87,6 +89,13 @@ class Equipment extends Model
     public function maintenanceRequests(): HasMany
     {
         return $this->hasMany(MaintenanceRequest::class);
+    }
+
+    /** The newest request nobody has closed yet, whoever reported it. */
+    public function openRequest(): HasOne
+    {
+        return $this->hasOne(MaintenanceRequest::class)
+            ->ofMany(['id' => 'max'], fn (Builder $query) => $query->whereNotIn('status', RequestStatus::closed()));
     }
 
     public function pmPlans(): HasMany

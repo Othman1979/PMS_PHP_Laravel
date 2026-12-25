@@ -145,6 +145,17 @@ class MobileWorkflowTest extends TestCase
         $this->getJson("/api/requests/{$mr->id}")->assertForbidden();
     }
 
+    public function test_the_machine_list_shows_a_request_somebody_else_left_open(): void
+    {
+        $mr = $this->newRequest();
+        $mr->update(['created_by_id' => User::where('username', 'admin')->value('id')]);
+        $this->getJson('/api/equipment?q=EQ-FRZ-001')->assertOk()
+            ->assertJsonPath('items.0.openRequest', ['number' => $mr->request_number, 'status' => 'New']);
+
+        $mr->update(['status' => RequestStatus::Closed]);
+        $this->getJson('/api/equipment?q=EQ-FRZ-001')->assertJsonPath('items.0.openRequest', null);
+    }
+
     public function test_technician_cycle_persists_timestamps_comments_costs_and_stock_once(): void
     {
         $mr = $this->assignedRequest();

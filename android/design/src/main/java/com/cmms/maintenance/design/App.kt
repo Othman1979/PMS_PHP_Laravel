@@ -25,6 +25,8 @@ import com.cmms.maintenance.design.i18n.LocalText
 import com.cmms.maintenance.design.model.CmmsRequest
 import com.cmms.maintenance.design.model.EquipCategory
 import com.cmms.maintenance.design.model.Equipment
+import com.cmms.maintenance.design.model.OpenRequest
+import com.cmms.maintenance.design.model.ReqStatus
 import com.cmms.maintenance.design.tech.TaskDetailScreen
 import com.cmms.maintenance.design.tech.TasksScreen
 
@@ -61,7 +63,10 @@ private val ScreenSaver = listSaver<Screen, Any>(
 )
 
 private fun saveEquipment(item: Equipment): List<Any> =
-    listOf(item.id, item.code, item.givenName, item.dept.en, item.dept.ar, item.location, item.category.name, item.autoEscalates)
+    listOf(
+        item.id, item.code, item.givenName, item.dept.en, item.dept.ar, item.location, item.category.name, item.autoEscalates,
+        item.openRequest?.number.orEmpty(), item.openRequest?.status?.name.orEmpty(),
+    )
 
 private fun restoreEquipment(saved: List<Any>) = Equipment(
     id = saved[0] as Int,
@@ -71,6 +76,7 @@ private fun restoreEquipment(saved: List<Any>) = Equipment(
     location = saved[5] as String,
     category = EquipCategory.valueOf(saved[6] as String),
     autoEscalates = saved[7] as Boolean,
+    openRequest = (saved[9] as String).ifEmpty { null }?.let { OpenRequest(saved[8] as String, ReqStatus.valueOf(it)) },
 )
 
 @Composable

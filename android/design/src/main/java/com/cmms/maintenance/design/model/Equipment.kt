@@ -28,6 +28,9 @@ enum class EquipCategory(private val issuesEn: String, private val issuesAr: Str
     val issues: List<String> get() = LocalText(issuesEn, issuesAr).text.split("|")
 }
 
+/** The newest open request on a machine, whoever reported it. */
+data class OpenRequest(val number: String, val status: ReqStatus)
+
 data class Equipment(
     val id: Int,
     val code: String,
@@ -36,6 +39,7 @@ data class Equipment(
     val location: String,
     val category: EquipCategory,
     val autoEscalates: Boolean,
+    val openRequest: OpenRequest? = null,
 ) {
     val name: String get() = givenName.ifEmpty { s("GeneralFault") }
 }

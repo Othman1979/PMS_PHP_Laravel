@@ -6,6 +6,7 @@ import com.cmms.maintenance.design.model.CatalogOption
 import com.cmms.maintenance.design.model.CmmsRequest
 import com.cmms.maintenance.design.model.EquipCategory
 import com.cmms.maintenance.design.model.Equipment
+import com.cmms.maintenance.design.model.OpenRequest
 import com.cmms.maintenance.design.model.ReqStatus
 import com.cmms.maintenance.design.model.RequestAttachment
 import com.cmms.maintenance.design.model.RequestOptions
@@ -43,6 +44,9 @@ internal fun parseEquipment(json: JSONObject) = Equipment(
     location = json.text("location"),
     category = equipCategory(json.text("category")),
     autoEscalates = json.optBoolean("autoEscalates"),
+    openRequest = json.optJSONObject("openRequest")?.let {
+        OpenRequest(it.text("number"), reqStatus(it.text("status")) ?: ReqStatus.New)
+    },
 )
 
 internal fun parseOptions(json: JSONObject) = RequestOptions(
