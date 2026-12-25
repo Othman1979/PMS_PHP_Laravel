@@ -58,11 +58,11 @@ class ReportController extends Controller
     {
         return [
             'equipmentList' => $filters->has('equipment_id') ? $this->equipmentOptions() : [],
-            'branches' => $filters->has('branch_id') ? Branch::active()->ordered()->get() : collect(),
-            'departments' => $filters->has('department_id') ? Department::active()->ordered()->get() : collect(),
+            'branches' => $filters->has('branch_id') ? Branch::choices() : collect(),
+            'departments' => $filters->has('department_id') ? Department::choices() : collect(),
             'technicians' => $filters->has('technician_id') ? User::query()->assignable()->orderBy('full_name')->pluck('full_name', 'id') : [],
-            'faultTypes' => $filters->has('fault_type_id') ? FaultType::query()->ordered()->get() : collect(),
-            'faultCauses' => $filters->has('fault_cause_id') ? FaultCause::query()->ordered()->get() : collect(),
+            'faultTypes' => $filters->has('fault_type_id') ? FaultType::remembered() : collect(),
+            'faultCauses' => $filters->has('fault_cause_id') ? FaultCause::remembered() : collect(),
             'spareParts' => $filters->has('spare_part_id') ? SparePart::query()->orderBy('name')->pluck('name', 'id') : [],
             'movementTypes' => $filters->has('movement_type') ? StockMovementType::cases() : [],
         ];
@@ -71,7 +71,7 @@ class ReportController extends Controller
     /** @return array<int, string> id => text of all equipment, from plain rows: every report shows this list */
     private function equipmentOptions(): array
     {
-        $departments = Department::query()->get()->pluck('localized_name', 'id');
+        $departments = Department::remembered()->pluck('localized_name', 'id');
 
         return Equipment::query()->toBase()->orderBy('code')->get(['id', 'code', 'name', 'department_id'])
             ->mapWithKeys(fn (stdClass $e) => [$e->id => $e->code.' — '.$e->name.' · '.$departments[$e->department_id]])

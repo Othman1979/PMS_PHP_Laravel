@@ -14,6 +14,7 @@ use App\Models\StockMovement;
 use App\Services\FileUploadService;
 use App\Services\Stock\StockLedger;
 use App\Support\Input;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -27,9 +28,16 @@ class SparePartController extends Controller
 
     public function __construct(private readonly FileUploadService $files) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
-        return view('parts.index', ['parts' => SparePart::query()->orderBy('name')->get()]);
+        $q = Input::text($request, 'q');
+
+        return view('parts.index', [
+            'parts' => SparePart::query()
+                ->when($q !== '', fn (Builder $query) => $query->whereAny(['name', 'part_number', 'manufacturer'], 'like', "%{$q}%"))
+                ->orderBy('name')->orderBy('id')->cursorPaginate(50)->withQueryString(),
+            'q' => $q,
+        ]);
     }
 
     public function create(): View
@@ -81,7 +89,7 @@ class SparePartController extends Controller
             }
         });
 
-        return redirect()->route('parts.index');
+        return redirect()->back(fallback: route('parts.index'));
     }
 
     public function destroy(SparePart $part): RedirectResponse
@@ -90,12 +98,12 @@ class SparePartController extends Controller
             || GoodsReceiptItem::query()->where('spare_part_id', $part->id)->exists()
             || PurchaseRequestItem::query()->where('spare_part_id', $part->id)->exists();
         if ($inUse) {
-            return redirect()->route('parts.index')->with('err', __('Error_InUse'));
+            return redirect()->back(fallback: route('parts.index'))->with('err', __('Error_InUse'));
         }
 
         $part->delete();
 
-        return redirect()->route('parts.index')->with('ok', __('Deleted'));
+        return redirect()->back(fallback: route('parts.index'))->with('ok', __('Deleted'));
     }
 
     public function movements(Request $request): View
@@ -114,7 +122,7 @@ class SparePartController extends Controller
 
         return view('parts.movements', [
             'movements' => $query->detailed()->take(500)->toBase()->get(),
-            'departments' => Department::query()->get()->pluck('localized_name', 'id'),
+            'departments' => Department::remembered()->pluck('localized_name', 'id'),
             'parts' => SparePart::query()->orderBy('name')->pluck('name', 'id'),
             'part' => $partId ? SparePart::find($partId) : null,
             'partId' => $partId,

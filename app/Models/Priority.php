@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\HasBadge;
+use App\Models\Concerns\Remembered;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,7 +14,7 @@ use Illuminate\Support\Collection;
 #[Fillable(['code', 'name_en', 'name_ar', 'hint_en', 'hint_ar', 'color', 'rank', 'sla_hours', 'is_default', 'is_critical', 'show_in_quick', 'is_active'])]
 class Priority extends Model
 {
-    use HasBadge;
+    use HasBadge, Remembered;
 
     protected function casts(): array
     {
@@ -46,13 +47,12 @@ class Priority extends Model
     /** @return Collection<int, Priority> the few offered on the quick screen and the phone */
     public static function quickOptions(): Collection
     {
-        return static::query()->active()->where('show_in_quick', true)->ordered()->get();
+        return static::choices()->where('show_in_quick', true);
     }
 
     public static function default(): Priority
     {
-        return static::query()->active()->where('is_default', true)->ordered()->first()
-            ?? static::query()->active()->ordered()->firstOrFail();
+        return static::choices()->firstWhere('is_default', true) ?? static::choices()->firstOrFail();
     }
 
     public static function criticalForFoodSafety(): ?Priority

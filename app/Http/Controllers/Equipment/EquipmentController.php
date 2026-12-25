@@ -38,10 +38,11 @@ class EquipmentController extends Controller
         $filters = $this->filters($request);
 
         return view('equipment.index', [
-            'equipment' => $this->matching($filters),
+            'equipment' => $this->matching($filters)->cursorPaginate(50)->withQueryString(),
+            'total' => $this->matching($filters)->count(),
             ...$filters,
-            'branches' => Branch::isMulti() ? Branch::active()->ordered()->get() : collect(),
-            'departments' => Department::active()->inBranch($filters['branchId'])->ordered()->get(),
+            'branches' => Branch::isMulti() ? Branch::choices() : collect(),
+            'departments' => Department::choices()->when($filters['branchId'], fn (Collection $departments, int $id) => $departments->where('branch_id', $id)),
         ]);
     }
 
@@ -66,9 +67,9 @@ class EquipmentController extends Controller
         $ids = array_filter(array_map(intval(...), Arr::wrap($request->input('ids', $request->input('id')))));
         $equipment = $ids !== []
             ? Equipment::with('department')->whereKey($ids)->orderBy('code')->get()
-            : $this->matching($this->filters($request));
+            : $this->matching($this->filters($request))->get();
 
-        $departmentOrder = Department::query()->ordered()->pluck('id')->flip();
+        $departmentOrder = Department::remembered()->pluck('id')->flip();
         $urls = $equipment->mapWithKeys(fn (Equipment $e) => [$e->id => $this->qr->quickRequestUrl($e->code)]);
 
         return view('equipment.labels', [
@@ -104,7 +105,7 @@ class EquipmentController extends Controller
         return view('equipment.form', [
             'equipment' => new Equipment(['status' => EquipmentStatus::Working, 'category' => EquipmentCategory::Refrigeration]),
             'nextCode' => Equipment::nextCode(),
-            'departments' => Department::active()->ordered()->get(),
+            'departments' => Department::choices(),
         ]);
     }
 
@@ -125,7 +126,7 @@ class EquipmentController extends Controller
     {
         return view('equipment.form', [
             'equipment' => $equipment,
-            'departments' => Department::active()->orWhereKey($equipment->department_id)->ordered()->get(),
+            'departments' => Department::choices($equipment->department_id),
         ]);
     }
 
@@ -235,15 +236,15 @@ class EquipmentController extends Controller
 
     /**
      * @param  array{category: ?EquipmentCategory, status: ?EquipmentStatus, q: string, departmentId: ?int, branchId: ?int}  $filters
-     * @return Collection<int, Equipment>
+     * @return Builder<Equipment>
      */
-    private function matching(array $filters): Collection
+    private function matching(array $filters): Builder
     {
         return Equipment::with('department')->inBranch($filters['branchId'])
             ->when($filters['departmentId'], fn (Builder $query, int $id) => $query->where('department_id', $id))
             ->when($filters['category'], fn (Builder $query, EquipmentCategory $category) => $query->where('category', $category))
             ->when($filters['status'], fn (Builder $query, EquipmentStatus $status) => $query->where('status', $status))
             ->when($filters['q'] !== '', fn (Builder $query) => $query->whereAny(['name', 'code', 'serial_number'], 'like', "%{$filters['q']}%"))
-            ->orderBy('code')->get();
+            ->orderBy('code');
     }
 }

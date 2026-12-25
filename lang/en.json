@@ -910,5 +910,6 @@
     "Activity_group_created": "Permission group added",
     "Activity_group_updated": "Permission group updated",
     "Activity_group_deleted": "Permission group deleted",
-    "ListSeparator": ", "
+    "ListSeparator": ", ",
+    "ShowMore": "Show more"
 }

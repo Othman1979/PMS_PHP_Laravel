@@ -30,8 +30,8 @@ class FaultsReport extends Report
     public function rows(ReportFilters $filters): Collection
     {
         $requests = $this->requests($filters)->where('is_preventive', false);
-        $types = FaultType::all()->pluck('localized_name', 'id');
-        $causes = FaultCause::all()->pluck('localized_name', 'id');
+        $types = FaultType::remembered()->pluck('localized_name', 'id');
+        $causes = FaultCause::remembered()->pluck('localized_name', 'id');
 
         return $requests
             ->groupBy(fn (stdClass $r) => $r->fault_type_id.'|'.$r->fault_cause_id)

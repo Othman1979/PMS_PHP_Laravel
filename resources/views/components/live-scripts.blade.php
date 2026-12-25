@@ -25,5 +25,4 @@
         <x-script src="lib/pusher/pusher.min.js" />
         <x-script src="lib/echo/echo.iife.js" />
     @endif
-    <x-script src="js/live.js" />
 @endauth

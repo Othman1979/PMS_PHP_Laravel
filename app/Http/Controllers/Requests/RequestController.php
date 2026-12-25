@@ -34,13 +34,13 @@ class RequestController extends Controller
     public function create(Request $request): View
     {
         return view('requests.create', [
-            'departments' => Department::active()->get(),
+            'departments' => Department::choices()->sortBy('id'),
             'equipment' => Equipment::query()->with('department')->where('status', '!=', EquipmentStatus::OutOfService)->orderBy('code')->get(),
             'selectedEquipment' => $request->integer('equipment_id') ?: null,
             'defaultDepartment' => $request->user()->department_id,
-            'priorities' => Priority::active()->ordered()->get(),
+            'priorities' => Priority::choices(),
             'defaultPriority' => Priority::default(),
-            'faultTypes' => FaultType::active()->ordered()->get(),
+            'faultTypes' => FaultType::choices(),
         ]);
     }
 
@@ -81,7 +81,7 @@ class RequestController extends Controller
 
         $isLead = $maintenanceRequest->isLeadTechnician($user);
         $completing = $isLead && in_array($status, MaintenanceRequest::COMPLETABLE, true);
-        $options = fn (string $lookup, bool $shown): Collection => $shown ? $lookup::query()->active()->ordered()->get() : collect();
+        $options = fn (string $lookup, bool $shown): Collection => $shown ? $lookup::choices() : collect();
 
         return view('requests.show', [
             'mr' => $maintenanceRequest,
@@ -110,18 +110,16 @@ class RequestController extends Controller
 
     public function edit(MaintenanceRequest $maintenanceRequest): View
     {
-        $options = fn (string $model, ?int $current): Collection => $model::query()->active()->orWhereKey($current)->ordered()->get();
-
         return view('requests.edit', [
             'mr' => $maintenanceRequest,
-            'departments' => Department::active()->orWhereKey($maintenanceRequest->department_id)->get(),
+            'departments' => Department::choices($maintenanceRequest->department_id)->sortBy('id'),
             'equipment' => Equipment::query()->with('department')->orderBy('code')->get(),
             'statuses' => RequestStatus::cases(),
-            'priorities' => $options(Priority::class, $maintenanceRequest->priority_id),
-            'faultTypes' => $options(FaultType::class, $maintenanceRequest->fault_type_id),
-            'faultCauses' => $options(FaultCause::class, $maintenanceRequest->fault_cause_id),
-            'repairActions' => $options(RepairAction::class, $maintenanceRequest->repair_action_id),
-            'postponeReasons' => $options(PostponeReason::class, $maintenanceRequest->postpone_reason_id),
+            'priorities' => Priority::choices($maintenanceRequest->priority_id),
+            'faultTypes' => FaultType::choices($maintenanceRequest->fault_type_id),
+            'faultCauses' => FaultCause::choices($maintenanceRequest->fault_cause_id),
+            'repairActions' => RepairAction::choices($maintenanceRequest->repair_action_id),
+            'postponeReasons' => PostponeReason::choices($maintenanceRequest->postpone_reason_id),
         ]);
     }
 

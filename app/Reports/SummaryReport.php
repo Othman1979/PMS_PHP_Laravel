@@ -39,10 +39,10 @@ class SummaryReport extends Report
         $open = $requests->whereNotIn('status', RequestStatus::closedValues())->count();
 
         $statuses = collect(RequestStatus::options());
-        $priorities = Priority::all()->mapWithKeys(fn (Priority $p) => [$p->id => $p->label()]);
-        $departments = Department::all()->pluck('localized_name', 'id');
-        $faultTypes = FaultType::all()->pluck('localized_name', 'id');
-        $faultCauses = FaultCause::all()->pluck('localized_name', 'id');
+        $priorities = Priority::remembered()->mapWithKeys(fn (Priority $p) => [$p->id => $p->label()]);
+        $departments = Department::remembered()->pluck('localized_name', 'id');
+        $faultTypes = FaultType::remembered()->pluck('localized_name', 'id');
+        $faultCauses = FaultCause::remembered()->pluck('localized_name', 'id');
         $equipment = Equipment::with('department')->get()->mapWithKeys(fn (Equipment $e) => [$e->id => $e->labelWithDepartment()]);
 
         return [

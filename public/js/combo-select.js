@@ -188,7 +188,10 @@
         (root.matches?.('select') ? [root] : [...(root.querySelectorAll?.('select') || [])]).forEach(enhance);
     }
 
-    scan(document);
-    new MutationObserver(records => records.forEach(r => r.addedNodes.forEach(n => n.nodeType === 1 && scan(n))))
-        .observe(document.body, { childList: true, subtree: true });
+    /* After the page's own scripts, which may still change the options. */
+    document.addEventListener('DOMContentLoaded', () => {
+        scan(document);
+        new MutationObserver(records => records.forEach(r => r.addedNodes.forEach(n => n.nodeType === 1 && scan(n))))
+            .observe(document.body, { childList: true, subtree: true });
+    });
 })();

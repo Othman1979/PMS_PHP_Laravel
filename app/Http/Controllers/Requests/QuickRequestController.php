@@ -14,6 +14,7 @@ use App\Services\Requests\RequestRules;
 use App\Services\RequestWorkflow;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class QuickRequestController extends Controller
@@ -61,8 +62,8 @@ class QuickRequestController extends Controller
         $user = $request->user();
 
         return view('quick.general', [
-            'departments' => Department::active()->ordered()
-                ->when($user->isEmployee() && $user->department_id, fn ($query) => $query->whereKey($user->department_id))->get(),
+            'departments' => Department::choices()
+                ->when($user->isEmployee() && $user->department_id, fn (Collection $departments) => $departments->where('id', $user->department_id)),
             'defaultDepartment' => $user->department_id,
             'priorities' => Priority::quickOptions(),
             'defaultPriority' => Priority::default(),
@@ -95,7 +96,7 @@ class QuickRequestController extends Controller
             'issues' => array_values(array_filter(array_map('trim', explode('|', __('QuickIssues_'.$equipment->category->value))))),
             'priorities' => Priority::quickOptions(),
             'defaultPriority' => Priority::default(),
-            'faultTypes' => FaultType::active()->ordered()->get(),
+            'faultTypes' => FaultType::choices(),
         ]);
     }
 

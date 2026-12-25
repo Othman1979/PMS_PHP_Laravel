@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasLocalizedName;
+use App\Models\Concerns\Remembered;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name_en', 'name_ar', 'is_active'])]
 class Branch extends Model
 {
-    use HasLocalizedName;
+    use HasLocalizedName, Remembered;
 
     protected function casts(): array
     {
@@ -26,7 +27,7 @@ class Branch extends Model
 
     public static function isMulti(): bool
     {
-        return once(fn () => static::query()->count() > 1);
+        return static::remembered()->count() > 1;
     }
 
     #[Scope]

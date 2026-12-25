@@ -50,7 +50,7 @@ class StockReport extends Report
             ->toBase()
             ->get();
 
-        $departments = Department::query()->get()->pluck('localized_name', 'id');
+        $departments = Department::remembered()->pluck('localized_name', 'id');
         $types = [];
         foreach (StockMovementType::cases() as $type) {
             $types[$type->value] = ['label' => $type->label(), 'class' => $type->badge()];

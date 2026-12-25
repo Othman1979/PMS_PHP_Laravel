@@ -8,6 +8,8 @@ use App\Models\Checklist;
 use App\Models\Equipment;
 use App\Models\PreventiveMaintenancePlan;
 use App\Services\Maintenance\PmGenerator;
+use App\Support\Input;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -15,10 +17,17 @@ use Illuminate\View\View;
 
 class PreventiveMaintenanceController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $q = Input::text($request, 'q');
+
         return view('pm.index', [
-            'plans' => PreventiveMaintenancePlan::with(['equipment.department', 'checklist'])->orderBy('next_due_date')->get(),
+            'plans' => PreventiveMaintenancePlan::with(['equipment.department', 'checklist'])
+                ->when($q !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
+                    ->whereAny(['task_description_ar', 'task_description_en'], 'like', "%{$q}%")
+                    ->orWhereHas('equipment', fn (Builder $equipment) => $equipment->whereAny(['name', 'code'], 'like', "%{$q}%"))))
+                ->orderBy('next_due_date')->orderBy('id')->cursorPaginate(50)->withQueryString(),
+            'q' => $q,
         ]);
     }
 
@@ -52,14 +61,14 @@ class PreventiveMaintenanceController extends Controller
     {
         $plan->delete();
 
-        return $this->done('Deleted');
+        return $this->back('Deleted');
     }
 
     public function markDone(PreventiveMaintenancePlan $plan): RedirectResponse
     {
         $plan->update(['last_executed_date' => today(), 'next_due_date' => today()->addDays($plan->frequency_days)]);
 
-        return $this->done('Saved');
+        return $this->back('Saved');
     }
 
     public function generate(PmGenerator $generator): RedirectResponse
@@ -70,6 +79,12 @@ class PreventiveMaintenanceController extends Controller
     private function done(string $message): RedirectResponse
     {
         return redirect()->route('pm.index')->with('ok', __($message));
+    }
+
+    /** To the list as it was, with its search. */
+    private function back(string $message): RedirectResponse
+    {
+        return redirect()->back(fallback: route('pm.index'))->with('ok', __($message));
     }
 
     private function form(PreventiveMaintenancePlan $plan): View

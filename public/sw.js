@@ -1,6 +1,6 @@
-const STATIC_CACHE = 'cmms-static-v3';
+const STATIC_CACHE = 'cmms-static-v4';
 const OFFLINE_URL = '/offline.html';
-const STATIC_PREFIXES = ['/lib/', '/css/', '/js/', '/fonts/', '/icons/'];
+const STATIC_PREFIXES = ['/build/', '/lib/', '/css/', '/js/', '/fonts/', '/icons/'];
 
 self.addEventListener('install', event => {
     self.skipWaiting();

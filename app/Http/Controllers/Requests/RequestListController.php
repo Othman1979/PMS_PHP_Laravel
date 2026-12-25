@@ -14,6 +14,7 @@ use App\Services\Requests\RequestRules;
 use App\Services\RequestWorkflow;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -69,7 +70,7 @@ class RequestListController extends Controller
             'status' => $status,
             'departmentId' => $departmentId,
             'branchId' => $branchId,
-            'branches' => $multiBranch ? Branch::active()->ordered()->get() : collect(),
+            'branches' => $multiBranch ? Branch::choices() : collect(),
             'createdBy' => $createdBy,
             'overdue' => $overdue,
             'foodSafety' => $foodSafety,
@@ -81,7 +82,7 @@ class RequestListController extends Controller
             'counts' => $counts->map(fn (object $row) => (int) $row->total),
             'overdueCount' => (int) $open->sum('overdue'),
             'technicians' => $user->canManage() ? User::query()->assignable()->orderBy('full_name')->get(['id', 'full_name']) : collect(),
-            'departments' => Department::active()->inBranch($branchId)->ordered()->get(),
+            'departments' => Department::choices()->when($branchId, fn (Collection $departments, int $id) => $departments->where('branch_id', $id)),
         ]);
     }
 

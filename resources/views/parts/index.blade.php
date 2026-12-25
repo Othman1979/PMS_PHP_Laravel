@@ -23,6 +23,7 @@
         @endif
     </x-page-header>
 
+    <x-search :value="$q" />
     <form id="adjustForm" method="post" data-repeat>@csrf</form>
     <form id="deleteForm" method="post" onsubmit="return confirm(@js(__('AreYouSure')))">@csrf @method('DELETE')</form>
     <div class="table-responsive">
@@ -73,4 +74,9 @@
             </tbody>
         </table>
     </div>
+    <x-more-rows :rows="$parts" />
+
+    <x-slot:scripts>
+        <x-script src="js/pages/long-list.js" />
+    </x-slot:scripts>
 </x-layouts.app>

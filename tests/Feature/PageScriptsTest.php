@@ -18,9 +18,14 @@ class PageScriptsTest extends TestCase
         $this->seed([DatabaseSeeder::class, DemoSeeder::class]);
     }
 
-    public function test_login_page_loads_only_the_service_worker_script(): void
+    public function test_every_page_takes_the_shared_scripts_in_one_file(): void
     {
-        $this->assertSame(['js/push.js'], $this->scriptsOn('/login'));
+        $this->assertSame(['build/app.js'], $this->scriptsOn('/login'));
+        $this->actingAs(User::where('username', 'admin')->firstOrFail());
+
+        foreach (['/requests/create', '/departments/create?dialog=1', '/r/general'] as $page) {
+            $this->assertContains('build/app.js', $this->scriptsOn($page), $page);
+        }
     }
 
     public function test_realtime_libraries_are_loaded_only_when_reverb_is_configured(): void
@@ -40,18 +45,9 @@ class PageScriptsTest extends TestCase
 
         $scripts = $this->actingAs(User::where('username', 'admin')->firstOrFail())->scriptsOn('/departments/create?dialog=1');
 
-        $this->assertSame([], array_values(array_intersect(['js/live.js', 'lib/echo/echo.iife.js', 'lib/pusher/pusher.min.js'], $scripts)));
-        $this->assertContains('js/form-dialog.js', $scripts);
+        $this->assertSame([], array_values(array_intersect(['lib/echo/echo.iife.js', 'lib/pusher/pusher.min.js'], $scripts)));
+        $this->assertContains('build/app.js', $scripts);
         $this->get('/departments/create?dialog=1')->assertDontSee('name="cmms-live"', false);
-    }
-
-    public function test_pages_and_dialogs_with_forms_load_the_double_send_guard(): void
-    {
-        $this->actingAs(User::where('username', 'admin')->firstOrFail());
-
-        foreach (['/requests/create', '/departments/create?dialog=1', '/r/general'] as $page) {
-            $this->assertContains('js/submit-once.js', $this->scriptsOn($page), $page);
-        }
     }
 
     public function test_qr_decoder_is_fetched_by_the_scanner_and_not_with_the_page(): void
