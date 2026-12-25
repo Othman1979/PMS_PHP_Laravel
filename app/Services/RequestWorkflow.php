@@ -3,53 +3,84 @@
 namespace App\Services;
 
 use App\Enums\DepartmentConfirmation;
-use App\Enums\EquipmentStatus;
 use App\Enums\RequestStatus;
 use App\Enums\Role;
-use App\Enums\StockMovementType;
 use App\Events\RequestChanged;
 use App\Models\ActivityLog;
-use App\Models\ChecklistResult;
 use App\Models\Equipment;
 use App\Models\MaintenanceRequest;
+use App\Models\PostponeReason;
 use App\Models\Priority;
 use App\Models\Setting;
-use App\Models\SparePart;
-use App\Models\StockMovement;
 use App\Models\User;
+use App\Services\Requests\CompletesRequests;
+use App\Services\Requests\ManagesTeam;
+use App\Services\Requests\RequestNotifier;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-/** Maintenance request lifecycle: creation, status transitions (with timeline) and notifications. */
 class RequestWorkflow
 {
-    public function __construct(private FileUploadService $files, private WebPushService $push) {}
+    use CompletesRequests;
+    use ManagesTeam;
 
-    /** @param list<UploadedFile> $files */
+    private const STEPS = [
+        'accept' => [RequestStatus::Assigned, RequestStatus::Accepted],
+        'accept-start' => [RequestStatus::Assigned, RequestStatus::Accepted],
+        'start' => [RequestStatus::Accepted, RequestStatus::InProgress],
+        'wait-parts' => [RequestStatus::InProgress, RequestStatus::WaitingParts],
+        'resume' => [RequestStatus::WaitingParts, RequestStatus::InProgress],
+    ];
+
+    private const TECHNICIAN_STATUSES = [RequestStatus::Accepted, RequestStatus::InProgress, RequestStatus::WaitingParts, RequestStatus::Completed];
+
+    public function __construct(private FileUploadService $files, private RequestNotifier $notifier) {}
+
+    /**
+     * Files a request from the validated input of any of the forms.
+     *
+     * @param  array{description: string, department_id?: int|string|null, location?: ?string, priority_id?: int|string|null, fault_type_id?: int|string|null, food_safety_impact?: mixed}  $data
+     * @param  array<int, UploadedFile|null>  $files
+     */
+    public function report(User $user, ?Equipment $equipment, array $data, array $files = []): MaintenanceRequest
+    {
+        abort_if($user->isEmployee() && $user->department_id !== null && isset($data['department_id'])
+            && (int) $data['department_id'] !== $user->department_id, 403);
+
+        return $this->create($user, $equipment, $equipment?->department_id ?? (int) $data['department_id'], trim($data['description']),
+            isset($data['priority_id']) ? Priority::findOrFail($data['priority_id']) : Priority::default(), array_filter($files),
+            faultTypeId: isset($data['fault_type_id']) ? (int) $data['fault_type_id'] : null,
+            foodSafetyImpact: (bool) ($data['food_safety_impact'] ?? false), location: $data['location'] ?? null);
+    }
+
+    /**
+     * A fault on CCP/oPRP or critical equipment always affects food safety, and any food-safety fault gets the critical priority.
+     *
+     * @param  list<UploadedFile>  $files
+     */
     public function create(?User $user, ?Equipment $equipment, int $departmentId, string $description,
         Priority $priority, array $files = [], bool $preventive = false, ?int $planId = null, ?int $faultTypeId = null,
-        bool $foodSafetyImpact = false, ?int $followUpOfId = null, ?Carbon $dueAt = null): MaintenanceRequest
+        bool $foodSafetyImpact = false, ?int $followUpOfId = null, ?Carbon $dueAt = null, ?string $location = null): MaintenanceRequest
     {
-        // A fault on CCP/oPRP or critical equipment always affects food safety; any food-safety fault jumps to the critical priority.
         $foodSafetyImpact = $foodSafetyImpact || ($equipment?->autoEscalatesFoodSafety() ?? false);
-        $escalatedFrom = null;
-        if ($foodSafetyImpact) {
-            $critical = Priority::criticalForFoodSafety();
-            if ($critical !== null && $critical->rank > $priority->rank) {
-                $escalatedFrom = $priority;
-                $priority = $critical;
-            }
+        $critical = $foodSafetyImpact ? Priority::criticalForFoodSafety() : null;
+        $escalationNote = null;
+        if ($critical !== null && $critical->rank > $priority->rank) {
+            $escalationNote = str_replace('{0}', $priority->label(), __('FoodSafetyEscalatedNote'));
+            $priority = $critical;
         }
 
-        $request = DB::transaction(function () use ($user, $equipment, $departmentId, $description, $priority, $preventive, $planId, $faultTypeId, $foodSafetyImpact, $followUpOfId, $dueAt, $escalatedFrom) {
+        $request = DB::transaction(function () use ($user, $equipment, $departmentId, $description, $priority, $preventive, $planId, $faultTypeId, $foodSafetyImpact, $followUpOfId, $dueAt, $escalationNote, $location) {
             $request = MaintenanceRequest::create([
                 'equipment_id' => $equipment?->id,
                 'department_id' => $departmentId,
                 'created_by_id' => $user?->id ?? User::query()->where('role', Role::Admin)->value('id'),
                 'description' => $description,
+                'location' => $equipment === null && filled($location) ? trim($location) : null,
                 'priority_id' => $priority->id,
                 'due_at' => $dueAt ?? ($priority->sla_hours ? now()->addHours((int) $priority->sla_hours) : null),
                 'fault_type_id' => $faultTypeId,
@@ -61,13 +92,7 @@ class RequestWorkflow
                 'follow_up_of_id' => $followUpOfId,
             ]);
             $request->update(['request_number' => sprintf('MR-%s-%05d', $request->created_at->format('Y'), $request->id)]);
-            $request->timeline()->create([
-                'status_from' => null,
-                'status_to' => RequestStatus::New,
-                'changed_by_id' => $user?->id,
-                'changed_at' => now(),
-                'note' => $escalatedFrom !== null ? str_replace('{0}', $escalatedFrom->label(), __('FoodSafetyEscalatedNote')) : null,
-            ]);
+            $this->record($request, null, RequestStatus::New, $user, $escalationNote);
 
             return $request;
         });
@@ -75,21 +100,13 @@ class RequestWorkflow
         foreach (array_slice($files, 0, 5) as $file) {
             $saved = $this->files->save($file, 'requests/'.$request->id);
             if ($saved !== null) {
-                $request->attachments()->create([
-                    'file_url' => $saved['url'],
-                    'file_name' => $saved['name'],
-                    'uploaded_by_id' => $user?->id,
-                ]);
+                $request->attachments()->create(['file_url' => $saved['url'], 'file_name' => mb_substr($saved['name'], 0, 200), 'uploaded_by_id' => $user?->id]);
             }
         }
 
-        $request->load(['equipment', 'department', 'priority']);
+        $request->setRelation('equipment', $equipment)->setRelation('priority', $priority);
         ActivityLog::record('request_created', $request, $request->request_number.' — '.Str::limit($description, 80), $user);
-        RequestChanged::dispatch($request, true);
-        $this->notifyNewRequest($request);
-        if ($foodSafetyImpact) {
-            $this->notify($request, $this->foodSafetyIds($request->created_by_id), 'Push_FoodSafetyTitle', null, withPriority: true);
-        }
+        $this->notifier->created($request, $user ?? Auth::user());
 
         if (Setting::bool(Setting::AUTO_ASSIGN)) {
             $this->autoAssign($request);
@@ -98,364 +115,205 @@ class RequestWorkflow
         return $request;
     }
 
-    /**
-     * Picks the free-est active technician, preferring those whose specialty matches the equipment category,
-     * and assigns the new request to them on behalf of the system.
-     */
-    public function autoAssign(MaintenanceRequest $request): ?User
+    public function transition(MaintenanceRequest $request, RequestStatus $to, ?User $by, ?string $note = null): void
     {
-        $technician = $this->suggestTechnician($request);
-        if ($technician === null) {
-            return null;
+        $from = $request->status;
+        if ($to === RequestStatus::Closed && $from !== $to && $request->requiresRelease() && ! $request->isReleased()) {
+            throw ValidationException::withMessages(['release' => __('Error_ReleaseRequired')]);
         }
 
-        $this->assign($request, $technician, null, __('AutoAssignedNote'));
+        DB::transaction(function () use ($request, $from, $to, $by, $note) {
+            $current = MaintenanceRequest::query()->lockForUpdate()->findOrFail($request->id);
+            if ($current->status !== $from) {
+                throw ValidationException::withMessages(['status' => __('Error_StateChanged')]);
+            }
+            if ($by?->isTechnician() && ($from === $to || in_array($to, self::TECHNICIAN_STATUSES, true))) {
+                abort_unless($from === $to ? $current->hasTechnician($by) : $current->isLeadTechnician($by), 403);
+            }
+            if ($to === RequestStatus::Accepted && $request->assigned_technician_id !== null) {
+                $member = $request->teamMembers()->firstOrNew(['user_id' => $request->assigned_technician_id]);
+                $member->fill(['confirmed_at' => $member->confirmed_at ?? now()])->save();
+                $request->unsetRelation('teamMembers');
+            }
 
-        return $technician;
+            $request->fill($from === $to ? [] : match ($to) {
+                RequestStatus::Accepted => ['accepted_at' => now()],
+                RequestStatus::InProgress => ['started_at' => $request->started_at ?? now()],
+                RequestStatus::Closed => ['closed_at' => now()],
+                default => [],
+            });
+            $request->status = $to;
+            $request->touch();
+            $this->record($request, $from, $to, $by, $note);
+        });
+
+        ActivityLog::record('request_transition', $request, $request->request_number.': '.$from->value.' → '.$to->value, $by);
+        $this->notifier->changed($request, $from, $to, $by, $note);
     }
 
-    public function suggestTechnician(MaintenanceRequest $request): ?User
-    {
-        $category = $request->equipment?->category;
-        $active = [RequestStatus::Assigned, RequestStatus::Accepted, RequestStatus::InProgress, RequestStatus::WaitingParts];
-
-        return User::query()
-            ->where('role', Role::Technician)->where('is_active', true)
-            ->withCount(['assignedRequests as open_tasks' => fn ($q) => $q->whereIn('status', $active)])
-            ->get()
-            ->sortBy(fn (User $t) => [($category !== null && $t->specialty === $category) ? 0 : 1, $t->open_tasks])
-            ->first();
-    }
-
-    /** Adds a comment from any party (requester, manager, staff or technician) to the timeline without changing status. */
     public function comment(MaintenanceRequest $request, User $by, string $note): void
     {
         $this->transition($request, $request->status, $by, $note);
     }
 
-    /** Flags open requests past their SLA once, alerting staff and the technician; returns how many were escalated. */
-    public function escalateOverdue(): int
+    public function step(MaintenanceRequest $request, string $step, User $by, ?string $note = null, ?int $postponeReasonId = null): bool
     {
-        $count = 0;
-        MaintenanceRequest::with(['equipment', 'department', 'assignedTechnician', 'priority'])
-            ->overdue()->whereNull('escalated_at')->orderBy('due_at')
-            ->each(function (MaintenanceRequest $request) use (&$count) {
-                $request->forceFill(['escalated_at' => now()])->save();
-                RequestChanged::dispatch($request);
-                $this->notify($request, [...$this->staffIds(), ...array_filter([$request->assigned_technician_id])], 'Push_OverdueTitle', null, withPriority: true);
-                $count++;
-            });
+        [$from, $to] = self::STEPS[$step];
+        if ($request->status !== $from) {
+            return false;
+        }
 
-        return $count;
+        if ($step === 'accept-start') {
+            $this->transition($request, $to, $by);
+            $to = RequestStatus::InProgress;
+        }
+        if ($step === 'wait-parts') {
+            $reason = PostponeReason::query()->find($postponeReasonId);
+            $request->postpone_reason_id = $reason?->id;
+            $note = self::labelledNote($reason?->localized_name, $note);
+        }
+        $this->transition($request, $to, $by, $note);
+
+        return true;
     }
 
-    public function transition(MaintenanceRequest $request, RequestStatus $to, ?User $by, ?string $note = null): void
+    public function close(MaintenanceRequest $request, User $by, ?string $note = null): bool
+    {
+        if (! in_array($request->status, [RequestStatus::Completed, RequestStatus::Reopened], true)) {
+            return false;
+        }
+        $this->transition($request, RequestStatus::Closed, $by, $note);
+
+        return true;
+    }
+
+    public function cancel(MaintenanceRequest $request, User $by, string $reason): void
+    {
+        $request->fill(['cancelled_at' => now(), 'cancelled_by_id' => $by->id, 'cancel_reason' => trim($reason)]);
+        $this->transition($request, RequestStatus::Cancelled, $by, $reason);
+    }
+
+    public function reopen(MaintenanceRequest $request, User $by, ?string $note = null, DepartmentConfirmation $confirmation = DepartmentConfirmation::Pending): void
+    {
+        $request->clearClosure()->department_confirmation = $confirmation;
+        $this->transition($request, RequestStatus::Reopened, $by, $note);
+    }
+
+    public function confirm(MaintenanceRequest $request, User $by, bool $resolved): void
+    {
+        if (! $resolved) {
+            $this->reopen($request, $by, confirmation: DepartmentConfirmation::NotResolved);
+
+            return;
+        }
+        $request->department_confirmation = DepartmentConfirmation::Resolved;
+        $this->transition($request, RequestStatus::Closed, $by);
+    }
+
+    /**
+     * Admin correction of any field, including the status; false when nothing changed.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function correct(MaintenanceRequest $request, array $data, RequestStatus $to, User $admin): bool
     {
         $from = $request->status;
-        if ($to === RequestStatus::Closed && $from !== $to) {
-            $request->loadMissing('equipment');
-            if ($request->requiresRelease() && ! $request->isReleased()) {
-                throw ValidationException::withMessages(['release' => __('Error_ReleaseRequired')]);
+        $changed = array_keys($request->fill($data)->getDirty());
+        if ($request->isDirty('equipment_id')) {
+            $request->fill(['released_at' => null, 'released_by_id' => null, 'release_checklist' => null, 'release_notes' => null, 'preventive_maintenance_plan_id' => null]);
+        }
+        if ($to !== $from) {
+            $changed[] = 'status';
+            $wasOpen = $request->isOpen();
+            $request->status = $to;
+            if ($request->isOpen() && ! $wasOpen) {
+                $request->clearClosure();
+            } elseif (! $request->isOpen()) {
+                $cancelled = $to === RequestStatus::Cancelled;
+                $request->fill([
+                    'completed_at' => $to === RequestStatus::Completed ? $request->completed_at ?? now() : $request->completed_at,
+                    'closed_at' => $to === RequestStatus::Closed ? $request->closed_at ?? now() : null,
+                    'cancelled_at' => $cancelled ? now() : null,
+                    'cancelled_by_id' => $cancelled ? $admin->id : null,
+                    'cancel_reason' => $cancelled ? $request->cancel_reason : null,
+                ]);
             }
         }
-        $request->status = $to;
-        if ($to === RequestStatus::Closed) {
-            $request->closed_at ??= now();
+        if ($changed === []) {
+            return false;
         }
 
-        DB::transaction(function () use ($request, $from, $to, $by, $note) {
-            $current = MaintenanceRequest::query()->lockForUpdate()->find($request->id, ['status']);
-            if ($current !== null && $current->status !== $from) {
-                $request->status = $current->status;
-                throw ValidationException::withMessages(['status' => __('Error_StateChanged')]);
-            }
+        $summary = __('RequestEdited').': '.implode(', ', array_map(fn (string $field) => __('EditField_'.$field), $changed));
+        DB::transaction(function () use ($request, $from, $to, $admin, $summary) {
             $request->save();
-            $request->touch();
-            $request->timeline()->create([
-                'status_from' => $from,
-                'status_to' => $to,
-                'changed_by_id' => $by?->id,
-                'changed_at' => now(),
-                'note' => filled($note) ? trim($note) : null,
-            ]);
+            $this->record($request, $from, $to, $admin, $summary);
         });
+        ActivityLog::record('request_edited', $request, $request->request_number.' — '.$summary, $admin);
+        RequestChanged::dispatch($request->unsetRelations(), false, $from === $to ? null : $from);
 
-        ActivityLog::record('request_transition', $request, $request->request_number.': '.$from->value.' → '.$to->value, $by);
-        $this->afterTransition($request, $from, $to, $by, $note);
-    }
-
-    public function assign(MaintenanceRequest $request, User $technician, ?User $by, ?string $note): void
-    {
-        $request->assigned_technician_id = $technician->id;
-        $request->assigned_at = now();
-        $request->setRelation('assignedTechnician', $technician);
-        $this->transition($request, RequestStatus::Assigned, $by, $note);
+        return true;
     }
 
     /**
-     * Completes the request: issues spare parts from stock (rejects quantities above the balance), records checklist results,
-     * and moves the PM plan forward.
+     * Signs food-contact equipment back into production; every point must be ticked before the request can close.
      *
-     * @param  array<int, int>  $parts  spare_part_id => quantity
-     * @param  array<int, array{compliant: bool, note: ?string}>  $checklist  checklist_item_id => result
-     */
-    public function complete(MaintenanceRequest $request, User $by, string $resolution, ?string $technicianNotes,
-        float $laborCost, array $parts, array $checklist, ?int $faultTypeId = null, ?int $faultCauseId = null,
-        bool $temporaryRepair = false, ?Carbon $permanentRepairDue = null): void
-    {
-        $request->loadMissing('equipment');
-        $foodContact = $request->equipment?->food_contact ?? false;
-
-        DB::transaction(function () use ($request, $by, $resolution, $technicianNotes, $laborCost, $parts, $checklist, $faultTypeId, $faultCauseId, $temporaryRepair, $permanentRepairDue, $foodContact) {
-            foreach ($parts as $partId => $qty) {
-                $qty = (int) $qty;
-                $spare = SparePart::query()->lockForUpdate()->find($partId);
-                if ($spare === null || $qty <= 0) {
-                    continue;
-                }
-                if ($foodContact && ! $spare->is_food_grade) {
-                    throw ValidationException::withMessages(['parts' => str_replace('{0}', $spare->name, __('Error_NonFoodGradePart'))]);
-                }
-                if ($qty > $spare->quantity) {
-                    throw ValidationException::withMessages([
-                        'parts' => str_replace(['{0}', '{1}'], [$spare->name, $spare->quantity], __('Error_InsufficientStock')),
-                    ]);
-                }
-                $spare->decrement('quantity', $qty);
-                StockMovement::create([
-                    'spare_part_id' => $spare->id,
-                    'date' => now(),
-                    'type' => StockMovementType::Issue,
-                    'quantity' => -$qty,
-                    'balance_after' => $spare->quantity,
-                    'unit_cost' => $spare->unit_cost,
-                    'maintenance_request_id' => $request->id,
-                    'user_id' => $by->id,
-                ]);
-                $request->partsUsed()->create([
-                    'spare_part_id' => $spare->id,
-                    'quantity' => $qty,
-                    'unit_cost_at_use' => $spare->unit_cost,
-                ]);
-            }
-
-            foreach ($checklist as $itemId => $result) {
-                ChecklistResult::create([
-                    'request_id' => $request->id,
-                    'checklist_item_id' => $itemId,
-                    'is_compliant' => $result['compliant'],
-                    'note' => $result['note'],
-                ]);
-            }
-
-            $request->fill([
-                'resolution_notes' => $resolution,
-                'technician_notes' => $technicianNotes,
-                'fault_type_id' => $faultTypeId ?? $request->fault_type_id,
-                'fault_cause_id' => $faultCauseId,
-                'cost_labor' => (float) $request->cost_labor + $laborCost,
-                'cost_parts' => (float) $request->partsUsed()->selectRaw('coalesce(sum(quantity * unit_cost_at_use), 0) as total')->value('total'),
-                'completed_at' => now(),
-                'department_confirmation' => DepartmentConfirmation::Pending,
-                'is_temporary_repair' => $temporaryRepair,
-                'permanent_repair_due' => $temporaryRepair ? $permanentRepairDue : null,
-                'released_at' => null,
-                'released_by_id' => null,
-                'release_checklist' => null,
-                'release_notes' => null,
-            ]);
-
-            $equipment = $request->equipment;
-            $equipment?->update(['last_maintenance_date' => today()]);
-            if ($temporaryRepair && $equipment !== null && $equipment->status === EquipmentStatus::Working) {
-                $equipment->update(['status' => EquipmentStatus::WorkingWithIssues]);
-            }
-
-            $plan = $request->plan;
-            if ($request->is_preventive && $plan !== null) {
-                $plan->last_executed_date = today();
-                if ($plan->next_due_date->lte(today())) {
-                    $plan->next_due_date = today()->addDays($plan->frequency_days);
-                    $equipment?->update(['next_maintenance_date' => $plan->next_due_date]);
-                }
-                $plan->save();
-            }
-
-            $this->transition($request, RequestStatus::Completed, $by, $resolution);
-        });
-
-        if ($temporaryRepair && $permanentRepairDue !== null) {
-            $this->createFollowUp($request, $by, $permanentRepairDue);
-        }
-    }
-
-    /** A temporary repair is not a fix: the permanent repair becomes its own open request due on the agreed date. */
-    private function createFollowUp(MaintenanceRequest $request, User $by, Carbon $permanentRepairDue): MaintenanceRequest
-    {
-        $followUp = $this->create(
-            $by,
-            $request->equipment,
-            $request->department_id,
-            str_replace(['{0}', '{1}'], [$request->request_number, Str::limit($request->resolution_notes ?? $request->description, 300)], __('FollowUpDescription')),
-            $request->priority,
-            faultTypeId: $request->fault_type_id,
-            foodSafetyImpact: $request->food_safety_impact,
-            followUpOfId: $request->id,
-            dueAt: $permanentRepairDue->copy()->endOfDay(),
-        );
-
-        $this->notify($request, array_values(array_unique([...$this->staffIds($by->id), ...$this->foodSafetyIds($by->id)])),
-            'Push_TemporaryRepairTitle', str_replace('{0}', $permanentRepairDue->toDateString(), __('TemporaryRepairNote')));
-
-        return $followUp;
-    }
-
-    /**
-     * Post-maintenance release of food-contact equipment: every checklist point must be confirmed before the request can close.
-     *
-     * @param  array<string, bool>  $checklist  item key => confirmed
+     * @param  array<string, mixed>  $checklist  item key => confirmed
      */
     public function release(MaintenanceRequest $request, User $by, array $checklist, ?string $notes): void
     {
-        $missing = array_filter(MaintenanceRequest::RELEASE_CHECKLIST, fn (string $item) => empty($checklist[$item]));
-        if ($missing !== []) {
-            throw ValidationException::withMessages(['release' => __('Error_ReleaseChecklistIncomplete')]);
+        foreach (MaintenanceRequest::RELEASE_CHECKLIST as $item) {
+            if (empty($checklist[$item])) {
+                throw ValidationException::withMessages(['release' => __('Error_ReleaseChecklistIncomplete')]);
+            }
         }
 
+        $notes = filled($notes) ? trim($notes) : null;
         $request->fill([
             'released_at' => now(),
             'released_by_id' => $by->id,
             'release_checklist' => array_fill_keys(MaintenanceRequest::RELEASE_CHECKLIST, true),
-            'release_notes' => filled($notes) ? trim($notes) : null,
-        ])->save();
-
+            'release_notes' => $notes,
+        ]);
+        $this->comment($request, $by, self::labelledNote(__('ReleaseSignedNote'), $notes));
         ActivityLog::record('request_released', $request, $request->request_number.' — '.$by->full_name, $by);
-        $this->comment($request, $by, __('ReleaseSignedNote').(filled($notes) ? ' — '.trim($notes) : ''));
     }
 
-    /** Food-safety officer's record of what product was affected and what was decided (hold, discard, release). */
     public function recordFoodSafetyDecision(MaintenanceRequest $request, User $by, ?string $affectedProduct, string $decision): void
     {
         $request->fill([
             'food_safety_impact' => true,
             'affected_product' => filled($affectedProduct) ? trim($affectedProduct) : null,
             'food_safety_decision' => trim($decision),
-        ])->save();
-
-        ActivityLog::record('food_safety_decision', $request, $request->request_number.' — '.Str::limit($decision, 80), $by);
+        ]);
         $this->comment($request, $by, __('FoodSafetyDecisionNote').': '.trim($decision));
+        ActivityLog::record('food_safety_decision', $request, $request->request_number.' — '.Str::limit($decision, 80), $by);
     }
 
-    /**
-     * One place decides who hears about every status change, so no party is left out:
-     * staff (admin/coordinator), the assigned technician and the requester side (requester + department managers).
-     */
-    private function afterTransition(MaintenanceRequest $request, RequestStatus $from, RequestStatus $to, ?User $by, ?string $note): void
+    public function escalateOverdue(): int
     {
-        $request->loadMissing(['equipment', 'department', 'assignedTechnician', 'priority']);
-        RequestChanged::dispatch($request, false, $from === $to ? null : $from);
-
-        $actor = $by?->id;
-        $technician = $request->assigned_technician_id;
-        $staff = fn () => $request->food_safety_impact
-            ? array_values(array_unique([...$this->staffIds($actor), ...$this->foodSafetyIds($actor)]))
-            : $this->staffIds($actor);
-        $tech = fn () => $technician !== null && $technician !== $actor ? [$technician] : [];
-        $requesterSide = fn () => array_values(array_diff($this->requesterSideIds($request), array_filter([$actor])));
-
-        if ($from === $to) {
-            $titleKey = $by?->isTechnician() ? 'Push_NoteAddedTitle' : 'Push_CommentTitle';
-            $this->notify($request, array_values(array_unique([...$staff(), ...$tech(), ...$requesterSide()])), $titleKey, $note, withTechnician: $by?->isTechnician() ?? false);
-
-            return;
+        $overdue = MaintenanceRequest::with(['equipment', 'department', 'assignedTechnician', 'priority'])
+            ->overdue()->whereNull('escalated_at')->orderBy('due_at')->get();
+        foreach ($overdue as $request) {
+            $request->update(['escalated_at' => now()]);
+            $this->notifier->overdue($request);
         }
 
-        match ($to) {
-            RequestStatus::Assigned => [
-                $this->notify($request, $tech(), 'Push_AssignedTitle', $note),
-                $this->notify($request, $staff(), 'Push_AssignedStaffTitle', $note, withTechnician: true),
-                $this->notify($request, $requesterSide(), 'Push_RequesterAssignedTitle', null, withTechnician: true),
-            ],
-            RequestStatus::Accepted => $this->notify($request, $staff(), 'Push_AcceptedTitle', $note, withTechnician: true),
-            RequestStatus::InProgress => $this->notify($request, array_values(array_unique([...$staff(), ...$requesterSide()])), 'Push_StartedTitle', $note, withTechnician: true),
-            RequestStatus::WaitingParts => $this->notify($request, $staff(), 'Push_WaitingPartsTitle', $note, withTechnician: true),
-            RequestStatus::Completed => [
-                $this->notify($request, $staff(), 'Push_CompletedTitle', $note, withTechnician: true),
-                $this->notify($request, $requesterSide(), 'Push_ConfirmTitle', $note),
-            ],
-            RequestStatus::Closed => $this->notify($request, [...$tech(), ...$requesterSide()], 'Push_ClosedTitle', $note),
-            RequestStatus::Reopened => $this->notify(
-                $request,
-                [...$tech(), ...$staff()],
-                $request->department_confirmation === DepartmentConfirmation::NotResolved ? 'Push_NotResolvedTitle' : 'Push_ReopenedTitle',
-                $note,
-            ),
-            RequestStatus::Cancelled => $this->notify($request, [...$tech(), ...$staff(), ...$requesterSide()], 'Push_CancelledTitle', $note),
-            default => null,
-        };
+        return $overdue->count();
     }
 
-    /**
-     * Pushes one request notification; the text is built per recipient language.
-     *
-     * @param  list<int>  $userIds
-     */
-    private function notify(MaintenanceRequest $request, array $userIds, string $titleKey, ?string $note, bool $withTechnician = false, bool $withPriority = false): void
+    private function record(MaintenanceRequest $request, ?RequestStatus $from, RequestStatus $to, ?User $by, ?string $note): void
     {
-        if ($userIds === []) {
-            return;
-        }
-
-        $this->push->sendLocalized($userIds, function () use ($request, $titleKey, $note, $withTechnician, $withPriority): array {
-            $title = __($titleKey).' '.$request->request_number;
-            if ($withPriority && ! $request->priority->is_default) {
-                $title = $request->priority->label().' — '.$title;
-            }
-
-            $what = $request->equipment?->name ?? $request->department?->localized_name;
-            $text = Str::limit(filled($note) ? trim($note) : $request->description, 120);
-            $body = $what ? "{$what} — {$text}" : $text;
-            if ($withTechnician && $request->assignedTechnician !== null) {
-                $body = $request->assignedTechnician->full_name.' | '.$body;
-            }
-
-            return [$title, $body];
-        }, route('requests.show', $request, false), 'request-'.$request->id);
+        $request->timeline()->create([
+            'status_from' => $from,
+            'status_to' => $to,
+            'changed_by_id' => $by?->id,
+            'changed_at' => now(),
+            'note' => filled($note) ? mb_substr(trim($note), 0, 1000) : null,
+        ]);
     }
 
-    private function notifyNewRequest(MaintenanceRequest $request): void
+    private static function labelledNote(?string $label, ?string $text): ?string
     {
-        $this->notify($request, $this->staffIds($request->created_by_id), 'Push_NewRequestTitle', null, withPriority: true);
-    }
-
-    /** @return list<int> the requester and the active managers of the request's department */
-    public function requesterSideIds(MaintenanceRequest $request): array
-    {
-        return User::query()
-            ->where('is_active', true)
-            ->where(fn ($q) => $q
-                ->whereKey($request->created_by_id)
-                ->orWhere(fn ($m) => $m->where('role', Role::DepartmentManager)->where('department_id', $request->department_id)))
-            ->pluck('id')->all();
-    }
-
-    /** @return list<int> active food-safety officers */
-    public function foodSafetyIds(?int $except = null): array
-    {
-        return User::query()
-            ->where('role', Role::FoodSafety)
-            ->where('is_active', true)
-            ->when($except, fn ($q) => $q->whereKeyNot($except))
-            ->pluck('id')->all();
-    }
-
-    /** @return list<int> active admins + coordinators */
-    public function staffIds(?int $except = null): array
-    {
-        return User::query()
-            ->whereIn('role', [Role::Admin, Role::Coordinator])
-            ->where('is_active', true)
-            ->when($except, fn ($q) => $q->whereKeyNot($except))
-            ->pluck('id')->all();
+        return implode(' — ', array_filter([trim((string) $label), trim((string) $text)], filled(...))) ?: null;
     }
 }

@@ -14,6 +14,7 @@ use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
 use App\Models\Priority;
 use App\Models\PurchaseRequest;
+use App\Models\RepairAction;
 use App\Models\SparePart;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -94,6 +95,28 @@ class CmmsWorkflowTest extends TestCase
             ]);
     }
 
+    public function test_upload_user_name_and_purchase_line_errors_are_arabic(): void
+    {
+        $this->actingAs($this->user('admin'))->withUnencryptedCookie('cmms_locale', 'ar');
+
+        $this->post(route('users.store'), ['username' => 'ahmad ali'])
+            ->assertSessionHasErrors(['username' => 'يجب ألا يحتوي اسم المستخدم إلا على أحرف وأرقام وشرطات (- و _) من دون مسافات.']);
+        $this->post(route('purchases.store'), ['items' => [['part_name' => 'Filter', 'quantity' => 1000001]]])
+            ->assertSessionHasErrors(['items.0.quantity' => 'يجب ألا تزيد قيمة الكمية عن 1000000.']);
+        $this->post(route('equipment.calibrate', Equipment::where('code', 'EQ-FRZ-001')->firstOrFail()), [
+            'calibrated_at' => today()->toDateString(), 'result' => 'Pass', 'certificate' => UploadedFile::fake()->create('certificate.zip', 5),
+        ])->assertSessionHasErrors(['certificate' => 'يجب أن يكون الشهادة ملفاً من نوع: '.implode(', ', config('cmms.upload_extensions')).'.']);
+    }
+
+    public function test_every_lookup_page_has_its_explanation_translated(): void
+    {
+        $this->actingAs($this->user('admin'));
+
+        foreach (['priorities', 'fault-types', 'fault-causes', 'repair-actions', 'postpone-reasons'] as $page) {
+            $this->get('/'.$page)->assertOk()->assertDontSee('_Hint');
+        }
+    }
+
     public function test_full_request_lifecycle_issues_parts_from_stock(): void
     {
         $mr = $this->newRequest();
@@ -112,6 +135,7 @@ class CmmsWorkflowTest extends TestCase
             'fault_type_id' => FaultType::firstOrFail()->id,
             'fault_cause_id' => FaultCause::firstOrFail()->id,
             'resolution_notes' => 'تم تبديل القطعة',
+            'repair_action_id' => RepairAction::query()->value('id'),
             'cost_labor' => '10.5',
             'parts' => [['spare_part_id' => $part->id, 'quantity' => 2]],
         ])->assertRedirect()->assertSessionHasNoErrors();
@@ -139,6 +163,7 @@ class CmmsWorkflowTest extends TestCase
             'fault_type_id' => FaultType::firstOrFail()->id,
             'fault_cause_id' => FaultCause::firstOrFail()->id,
             'resolution_notes' => 'x',
+            'repair_action_id' => RepairAction::query()->value('id'),
             'parts' => [['spare_part_id' => $part->id, 'quantity' => $part->quantity + 1]],
         ])->assertSessionHasErrors('parts');
 
@@ -245,6 +270,22 @@ class CmmsWorkflowTest extends TestCase
         $this->actingAs($this->user('admin'))->get('/')->assertOk();
         $this->get('/reports')->assertOk();
         $this->get('/dashboard/stats')->assertOk()->assertJsonStructure(['open']);
+    }
+
+    public function test_dashboard_counts_todays_requests_and_completions(): void
+    {
+        $admin = $this->user('admin');
+        $before = $this->actingAs($admin)->getJson('/dashboard/stats')->json();
+
+        $today = $this->newRequest();
+        $today->forceFill(['status' => RequestStatus::Completed, 'completed_at' => now()])->save();
+        $yesterday = $this->newRequest();
+        $yesterday->forceFill(['created_at' => now()->subDay(), 'status' => RequestStatus::Completed, 'completed_at' => now()->subDay()])->save();
+
+        $this->actingAs($admin)->getJson('/dashboard/stats')
+            ->assertJsonPath('requestsToday', $before['requestsToday'] + 1)
+            ->assertJsonPath('completedToday', $before['completedToday'] + 1);
+        $this->get('/')->assertOk()->assertSee(__('RequestsToday'))->assertSee(__('CompletedToday'));
     }
 
     private function newRequest(): MaintenanceRequest

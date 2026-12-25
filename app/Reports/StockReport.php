@@ -2,31 +2,19 @@
 
 namespace App\Reports;
 
+use App\Enums\StockMovementType;
+use App\Models\Department;
 use App\Models\StockMovement;
+use App\Support\RowLinks;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use stdClass;
 
 class StockReport extends Report
 {
-    public function key(): string
-    {
-        return 'stock';
-    }
+    protected array $filters = ['from', 'to', 'spare_part_id', 'movement_type', 'department_id', 'equipment_id'];
 
-    public function title(): string
-    {
-        return __('Report_Stock');
-    }
-
-    public function filterKeys(): array
-    {
-        return ['from', 'to', 'spare_part_id', 'movement_type', 'department_id', 'equipment_id'];
-    }
-
-    public function defaultGroup(): ?string
-    {
-        return 'type';
-    }
+    protected ?string $group = 'type';
 
     public function columns(): array
     {
@@ -50,35 +38,42 @@ class StockReport extends Report
 
     public function rows(ReportFilters $filters): Collection
     {
-        return StockMovement::query()
-            ->with(['sparePart', 'user', 'goodsReceipt', 'maintenanceRequest.equipment', 'maintenanceRequest.department'])
+        $movements = StockMovement::query()
             ->when($filters->from, fn (Builder $q) => $q->where('date', '>=', $filters->from->startOfDay()))
             ->when($filters->to, fn (Builder $q) => $q->where('date', '<=', $filters->to->endOfDay()))
             ->when($filters->sparePartId, fn (Builder $q) => $q->where('spare_part_id', $filters->sparePartId))
             ->when($filters->movementType, fn (Builder $q) => $q->where('type', $filters->movementType))
+            ->when($filters->branchId, fn (Builder $q) => $q->whereHas('maintenanceRequest', fn (Builder $r) => $r->inBranch($filters->branchId)))
             ->when($filters->departmentId, fn (Builder $q) => $q->whereHas('maintenanceRequest', fn (Builder $r) => $r->where('department_id', $filters->departmentId)))
             ->when($filters->equipmentId, fn (Builder $q) => $q->whereHas('maintenanceRequest', fn (Builder $r) => $r->where('equipment_id', $filters->equipmentId)))
-            ->orderByDesc('date')
-            ->orderByDesc('id')
-            ->get()
-            ->map(fn (StockMovement $m) => [
-                'date' => $m->date->format('Y-m-d'),
-                'part' => $m->sparePart?->name ?? '-',
-                'part_number' => $m->sparePart?->part_number ?? '-',
-                'type' => $m->type->label(),
-                'type_class' => $m->type->badge(),
-                'quantity' => (int) $m->quantity,
-                'unit_cost' => (float) $m->unit_cost,
-                'value' => round(abs((int) $m->quantity) * (float) $m->unit_cost, 2),
-                'balance_after' => (int) $m->balance_after,
-                'request_number' => $m->maintenanceRequest?->request_number,
-                'request_url' => $m->maintenanceRequest ? route('requests.show', $m->maintenanceRequest) : null,
-                'equipment' => $m->maintenanceRequest?->equipment?->name ?? '-',
-                'department' => $m->maintenanceRequest?->department?->localized_name ?? '-',
-                'receipt' => $m->goodsReceipt?->number ?? '-',
-                'user' => $m->user?->full_name ?? '-',
-                'note' => $m->note ?? '',
-            ])
-            ->values();
+            ->detailed()
+            ->toBase()
+            ->get();
+
+        $departments = Department::query()->get()->pluck('localized_name', 'id');
+        $types = [];
+        foreach (StockMovementType::cases() as $type) {
+            $types[$type->value] = ['label' => $type->label(), 'class' => $type->badge()];
+        }
+        $link = RowLinks::to('requests.show');
+
+        return $movements->map(fn (stdClass $m) => [
+            'date' => substr($m->date, 0, 10),
+            'part' => $m->part ?? '-',
+            'part_number' => $m->part_number ?? '-',
+            'type' => $types[$m->type]['label'],
+            'type_class' => $types[$m->type]['class'],
+            'quantity' => (int) $m->quantity,
+            'unit_cost' => (float) $m->unit_cost,
+            'value' => round(abs((int) $m->quantity) * (float) $m->unit_cost, 2),
+            'balance_after' => (int) $m->balance_after,
+            'request_number' => $m->request_number,
+            'request_url' => $m->maintenance_request_id ? $link($m->maintenance_request_id) : null,
+            'equipment' => $m->equipment === null ? '-' : $m->equipment.' · '.$departments[$m->equipment_department_id],
+            'department' => $departments[$m->department_id] ?? '-',
+            'receipt' => $m->receipt ?? '-',
+            'user' => $m->user ?? '-',
+            'note' => $m->note ?? '',
+        ]);
     }
 }

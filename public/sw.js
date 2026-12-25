@@ -1,16 +1,22 @@
-self.addEventListener('install', () => self.skipWaiting());
+const STATIC_CACHE = 'cmms-static-v3';
+const OFFLINE_URL = '/offline.html';
+const STATIC_PREFIXES = ['/lib/', '/css/', '/js/', '/fonts/', '/icons/'];
+
 self.addEventListener('install', event => {
-    event.waitUntil(caches.open(STATIC_CACHE).then(cache => cache.add(OFFLINE_URL)).catch(() => {}));
     self.skipWaiting();
+    event.waitUntil(caches.open(STATIC_CACHE).then(cache => cache.add(OFFLINE_URL)).catch(() => {}));
 });
 
-self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+self.addEventListener('activate', event => event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter(name => name !== STATIC_CACHE).map(name => caches.delete(name)));
+    await self.clients.claim();
+})()));
 
 self.addEventListener('push', event => {
     let data = {};
-    try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
-    const title = data.title || 'CMMS';
-    event.waitUntil(self.registration.showNotification(title, {
+    try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data.text() }; }
+    event.waitUntil(self.registration.showNotification(data.title || 'CMMS', {
         body: data.body || '',
         icon: '/icons/icon-192.png',
         badge: '/icons/badge-96.png',
@@ -24,53 +30,39 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
     event.notification.close();
-    const url = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
+    const url = new URL(event.notification.data?.url || '/', self.location.origin).href;
     event.waitUntil((async () => {
-        const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-        for (const c of all) {
-            if (c.url === url && 'focus' in c) return c.focus();
-        }
-        if (all.length && 'navigate' in all[0]) {
-            await all[0].navigate(url);
-            return all[0].focus();
+        const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        const open = windows.find(client => client.url === url);
+        if (open) return open.focus();
+        if (windows.length && 'navigate' in windows[0]) {
+            await windows[0].navigate(url);
+            return windows[0].focus();
         }
         return self.clients.openWindow(url);
     })());
 });
 
-// Static assets (Bootstrap, fonts, scripts, icons) are served cache-first so pages and
-// dialogs open instantly on slow connections. CSS/JS URLs carry a ?v= version, so a changed
-// file gets a new URL and is never stale.
-const STATIC_CACHE = 'cmms-static-v2';
-const OFFLINE_URL = '/offline.html';
-const STATIC_PREFIXES = ['/lib/', '/css/', '/js/', '/fonts/', '/icons/'];
-
-self.addEventListener('install', event => {
-    event.waitUntil(caches.open(STATIC_CACHE).then(cache => cache.add(OFFLINE_URL)).catch(() => {}));
-    self.skipWaiting();
-});
-
-self.addEventListener('activate', event => event.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== STATIC_CACHE).map(k => caches.delete(k))))
-));
+/* Addresses carry ?v=<file time>, so a changed file is fetched again and replaces its older copy. */
+async function cacheFirst(request) {
+    const cache = await caches.open(STATIC_CACHE);
+    const hit = await cache.match(request);
+    if (hit) return hit;
+    const response = await fetch(request);
+    if (response.ok) {
+        const copy = response.clone();
+        cache.delete(request, { ignoreSearch: true }).then(() => cache.put(request, copy));
+    }
+    return response;
+}
 
 self.addEventListener('fetch', event => {
-    const req = event.request;
-    if (req.method !== 'GET') return;
-    const url = new URL(req.url);
-    if (url.origin !== self.location.origin) return;
-    if (req.mode === 'navigate') {
-        // Pages are always network-first; when the network is down show the offline page.
-        event.respondWith(fetch(req).catch(() => caches.match(OFFLINE_URL).then(hit => hit || Response.error())));
-        return;
+    const request = event.request;
+    const url = new URL(request.url);
+    if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+    if (request.mode === 'navigate') {
+        event.respondWith(fetch(request).catch(async () => await caches.match(OFFLINE_URL) || Response.error()));
+    } else if (STATIC_PREFIXES.some(prefix => url.pathname.startsWith(prefix))) {
+        event.respondWith(cacheFirst(request));
     }
-    if (!STATIC_PREFIXES.some(p => url.pathname.startsWith(p))) return;
-
-    event.respondWith(caches.open(STATIC_CACHE).then(async cache => {
-        const hit = await cache.match(req);
-        if (hit) return hit;
-        const res = await fetch(req);
-        if (res.ok) cache.put(req, res.clone());
-        return res;
-    }));
 });

@@ -2,151 +2,72 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\CalibrationStatus;
-use App\Enums\EquipmentStatus;
-use App\Enums\RequestStatus;
-use App\Enums\Role;
 use App\Events\RequestChanged;
+use App\Models\Branch;
 use App\Models\Department;
-use App\Models\Equipment;
 use App\Models\MaintenanceRequest;
-use App\Models\PreventiveMaintenancePlan;
-use App\Models\User;
+use App\Models\Setting;
+use App\Services\DashboardData;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    private const OPEN = [RequestStatus::New, RequestStatus::UnderReview, RequestStatus::Assigned, RequestStatus::Accepted, RequestStatus::Reopened];
-
-    public function index(Request $request): View|RedirectResponse
+    public function index(Request $request): View
     {
-        if ($request->user()->isTechnician()) {
-            $request->session()->reflash();
-
-            return redirect()->route('requests.mine');
-        }
-        if ($request->user()->isEmployee()) {
-            $request->session()->reflash();
-
-            return redirect()->route('quick.find');
-        }
-
-        $user = $request->user();
-        $with = ['equipment', 'department', 'assignedTechnician', 'priority'];
+        $branchId = $this->branchId($request);
+        $widgets = Setting::dashboardWidgets();
 
         return view('dashboard.index', [
-            'stats' => $this->counters($user),
-            'recent' => MaintenanceRequest::with($with)->visibleTo($user)->latest()->latest('id')->take(8)->get(),
-            'critical' => MaintenanceRequest::with($with)->visibleTo($user)
-                ->whereHas('priority', fn ($q) => $q->where('is_critical', true))
-                ->whereNotIn('status', [RequestStatus::Closed, RequestStatus::Cancelled])
-                ->latest()->take(5)->get(),
-            'warrantyExpiring' => Equipment::query()->where('has_warranty', true)
-                ->whereBetween('warranty_end', [today(), today()->addDays(60)])
-                ->orderBy('warranty_end')->get(),
-            'foodSafety' => $user->hasRole(Role::Admin, Role::Coordinator, Role::FoodSafety) ? $this->foodSafety() : null,
-            'pmDueSoon' => PreventiveMaintenancePlan::with('equipment')->where('is_active', true)
-                ->where('next_due_date', '<=', today()->addDays(14))
-                ->orderBy('next_due_date')->take(10)->get(),
+            'widgets' => $widgets,
+            'branches' => Branch::isMulti() ? Branch::active()->ordered()->get() : collect(),
+            'branchId' => $branchId,
+            'branchDepartmentIds' => $branchId ? Department::query()->withoutEagerLoads()->where('branch_id', $branchId)->pluck('id') : null,
             'now' => now()->toIso8601String(),
-            'charts' => $this->charts($user),
+            ...(new DashboardData($request->user(), $branchId))->sections($widgets),
         ]);
     }
 
-    /** @return array<string, mixed> HACCP attention items: open food-safety faults, calibration due/expired, equipment awaiting commissioning, overdue permanent repairs */
-    private function foodSafety(): array
-    {
-        $measuring = Equipment::query()->measuringDevices()->get();
-
-        return [
-            'openFaults' => MaintenanceRequest::query()->where('food_safety_impact', true)->whereNotIn('status', RequestStatus::closedValues())->count(),
-            'awaitingRelease' => MaintenanceRequest::query()->where('status', RequestStatus::Completed)->whereNull('released_at')
-                ->whereHas('equipment', fn ($q) => $q->where('food_contact', true))->count(),
-            'calibrationExpired' => $measuring->filter(fn (Equipment $e) => $e->calibrationStatus() === CalibrationStatus::Expired)->count(),
-            'calibrationDueSoon' => $measuring->filter(fn (Equipment $e) => in_array($e->calibrationStatus(), [CalibrationStatus::DueSoon, CalibrationStatus::Missing], true))->count(),
-            'awaitingCommissioning' => Equipment::query()->foodSafetyRelevant()->whereNull('commissioned_at')->count(),
-            'permanentRepairOverdue' => MaintenanceRequest::query()->whereNotNull('follow_up_of_id')->whereNotIn('status', RequestStatus::closedValues())
-                ->where('due_at', '<', now())->count(),
-        ];
-    }
-
-    /** @return array<string, mixed> */
-    private function charts(User $user): array
-    {
-        $open = fn () => MaintenanceRequest::query()->visibleTo($user)->whereNotIn('status', RequestStatus::closedValues());
-        $start = today()->subDays(29);
-        $days = collect(range(0, 29))->map(fn (int $i) => $start->copy()->addDays($i)->toDateString());
-        $perDay = fn (string $column) => MaintenanceRequest::query()->visibleTo($user)
-            ->where($column, '>=', $start)
-            ->selectRaw("DATE({$column}) as d, count(*) as c")->groupBy('d')->pluck('c', 'd');
-        $created = $perDay('created_at');
-        $completed = $perDay('completed_at');
-
-        $byDepartment = $open()->selectRaw('department_id, count(*) as c')->groupBy('department_id')->pluck('c', 'department_id');
-        $departments = Department::query()->whereIn('id', $byDepartment->keys())->get()->keyBy('id');
-
-        $buckets = ['<1d' => 0, '1-3d' => 0, '3-7d' => 0, '>7d' => 0];
-        foreach ($open()->pluck('created_at') as $createdAt) {
-            $hours = $createdAt->diffInHours(now());
-            $key = match (true) {
-                $hours < 24 => '<1d',
-                $hours < 72 => '1-3d',
-                $hours < 168 => '3-7d',
-                default => '>7d',
-            };
-            $buckets[$key]++;
-        }
-
-        return [
-            'trend' => [
-                'labels' => $days->map(fn (string $d) => substr($d, 5))->all(),
-                'created' => $days->map(fn (string $d) => (int) ($created[$d] ?? 0))->all(),
-                'completed' => $days->map(fn (string $d) => (int) ($completed[$d] ?? 0))->all(),
-            ],
-            'departments' => [
-                'labels' => $byDepartment->keys()->map(fn ($id) => $departments[$id]?->localized_name ?? '-')->all(),
-                'values' => $byDepartment->values()->all(),
-            ],
-            'aging' => ['labels' => array_keys($buckets), 'values' => array_values($buckets)],
-            'status' => [
-                'labels' => collect(RequestStatus::cases())->map(fn (RequestStatus $s) => $s->label())->all(),
-                'keys' => collect(RequestStatus::cases())->map(fn (RequestStatus $s) => $s->value)->all(),
-            ],
-        ];
-    }
-
-    /** Polled by the dashboard: counters plus requests created/changed since `since`. */
+    /**
+     * Polled by the dashboard: counters plus the newest changes, oldest first. Times are stored in whole seconds, so the
+     * running second is left for the next poll: nothing is missed and nothing is shown twice.
+     */
     public function stats(Request $request): JsonResponse
     {
-        $user = $request->user();
-        $since = $request->date('since') ?? now()->subMinute();
-        $changes = MaintenanceRequest::with(['equipment', 'department', 'assignedTechnician', 'priority'])
-            ->visibleTo($user)
-            ->where('updated_at', '>', $since)
-            ->orderBy('updated_at')->take(20)->get()
-            ->map(fn (MaintenanceRequest $r) => RequestChanged::payload($r, false, $since));
+        $since = $this->since($request);
+        $data = new DashboardData($request->user(), $this->branchId($request));
+        $second = now()->startOfSecond();
+        $changes = $data->requests()->with(['equipment', 'department', 'assignedTechnician', 'priority', 'teamMembers.user', 'createdBy'])
+            ->where('updated_at', '>', $since)->where('updated_at', '<', $second)
+            ->latest('updated_at')->latest('id')->take(20)->get()->reverse()->values()
+            ->map(fn (MaintenanceRequest $changed) => RequestChanged::payload($changed, $changed->created_at->gt($since)));
 
-        return response()->json([...$this->counters($user), 'changes' => $changes, 'now' => now()->toIso8601String()]);
+        return response()->json([...$data->counters(), 'changes' => $changes, 'now' => $second->subSecond()->toIso8601String()]);
     }
 
-    /** @return array<string, mixed> */
-    private function counters(User $user): array
+    /** Polled by every page without WebSockets; the last second is asked for again, as it may still change after this answer. */
+    public function changes(Request $request): JsonResponse
     {
-        $byStatus = MaintenanceRequest::query()->visibleTo($user)->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
-        $count = fn (array $statuses) => collect($statuses)->sum(fn (RequestStatus $s) => (int) ($byStatus[$s->value] ?? 0));
+        $since = $this->since($request);
+        $now = now();
 
-        return [
-            'open' => $count(self::OPEN),
-            'inProgress' => $count([RequestStatus::InProgress]),
-            'waitingParts' => $count([RequestStatus::WaitingParts]),
-            'completedThisMonth' => MaintenanceRequest::query()->visibleTo($user)->where('completed_at', '>=', Carbon::now()->startOfMonth())->count(),
-            'totalEquipment' => Equipment::query()->count(),
-            'downEquipment' => Equipment::query()->where('status', EquipmentStatus::Down)->count(),
-            'byStatus' => collect(RequestStatus::cases())->mapWithKeys(fn ($s) => [$s->value => (int) ($byStatus[$s->value] ?? 0)]),
-        ];
+        return response()->json([
+            'ids' => MaintenanceRequest::query()->visibleTo($request->user())->where('updated_at', '>', $since)->limit(50)->pluck('id'),
+            'now' => $now->subSecond()->toIso8601String(),
+        ]);
+    }
+
+    private function branchId(Request $request): ?int
+    {
+        return Branch::isMulti() ? ($request->integer('branch_id') ?: null) : null;
+    }
+
+    private function since(Request $request): Carbon
+    {
+        $request->validate(['since' => ['nullable', 'date']]);
+
+        return $request->date('since')?->setTimezone(config('app.timezone')) ?? now()->subMinute();
     }
 }

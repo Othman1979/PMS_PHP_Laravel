@@ -83,8 +83,8 @@ class ReportsTest extends TestCase
 
         $this->get('/reports/requests?equipment_id='.$frz->id)
             ->assertOk()
-            ->assertSee('"equipment":"'.$frz->name.'"', false)
-            ->assertDontSee('"equipment":"'.$other->name.'"', false);
+            ->assertSee('"equipment":"'.$frz->labelWithDepartment().'"', false)
+            ->assertDontSee('"equipment":"'.$other->labelWithDepartment().'"', false);
     }
 
     public function test_equipment_cost_report_flags_write_off(): void
@@ -129,5 +129,21 @@ class ReportsTest extends TestCase
     public function test_arabic_pdf_export_works(): void
     {
         $this->withUnencryptedCookie(SetLocale::COOKIE, 'ar')->get('/reports/requests/export/pdf')->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_a_long_report_still_exports_as_pdf(): void
+    {
+        $equipment = Equipment::where('code', 'EQ-FRZ-001')->firstOrFail();
+        $this->completedRequest($equipment, 100, 50);
+        $this->completedRequest($equipment, 20, 0);
+        $limit = ini_get('pcre.backtrack_limit');
+        ini_set('pcre.backtrack_limit', '2000');
+
+        try {
+            $pdf = $this->get('/reports/requests/export/pdf')->assertOk()->assertHeader('content-type', 'application/pdf');
+            $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        } finally {
+            ini_set('pcre.backtrack_limit', $limit);
+        }
     }
 }

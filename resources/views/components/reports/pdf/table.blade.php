@@ -1,6 +1,5 @@
 @props(['columns', 'rows', 'totals' => []])
 @php
-    use App\Reports\ReportExporter;
     $badgeColors = ['bg-success' => '#107c10', 'bg-danger' => '#c42b1c', 'bg-warning text-dark' => '#9d5d00', 'bg-primary' => '#1c2b45', 'bg-secondary' => '#5a6270', 'bg-dark' => '#141a24', 'bg-info text-dark' => '#0b7285', 'bg-orange' => '#ca5010'];
 @endphp
 <table class="grid" autosize="1">
@@ -20,7 +19,7 @@
                         @php $color = $row[$column->colorKey] ?? ''; $hex = str_starts_with((string) $color, '#') ? $color : ($badgeColors[$color] ?? '#5a6270'); @endphp
                         <td style="text-align:center"><span class="badge" style="background:{{ $hex }}">{{ $value }}</span></td>
                     @else
-                        <td @class(['num' => $column->isNumeric()])>{{ ReportExporter::format($column, $value) }}</td>
+                        <td @class(['num' => $column->isNumeric()])>{{ $column->format($value) }}</td>
                     @endif
                 @endforeach
             </tr>
@@ -30,7 +29,7 @@
         @if ($totals !== [] && count($rows))
             <tr class="total">
                 @foreach ($columns as $column)
-                    <td @class(['num' => $column->isNumeric()])>{{ $loop->first ? __('Total') : (isset($totals[$column->key]) ? ReportExporter::format($column, $totals[$column->key]) : '') }}</td>
+                    <td @class(['num' => $column->isNumeric()])>{{ $loop->first ? __('Total') : (isset($totals[$column->key]) ? $column->format($totals[$column->key]) : '') }}</td>
                 @endforeach
             </tr>
         @endif

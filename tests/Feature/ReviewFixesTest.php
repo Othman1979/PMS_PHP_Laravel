@@ -11,6 +11,7 @@ use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
 use App\Models\PushSubscription;
+use App\Models\RepairAction;
 use App\Models\SparePart;
 use App\Models\User;
 use App\Services\RequestWorkflow;
@@ -56,6 +57,7 @@ class ReviewFixesTest extends TestCase
             'fault_type_id' => FaultType::firstOrFail()->id,
             'fault_cause_id' => FaultCause::firstOrFail()->id,
             'resolution_notes' => 'تم',
+            'repair_action_id' => RepairAction::query()->value('id'),
             'cost_labor' => $labor,
             'parts' => $parts,
         ])->assertRedirect()->assertSessionHasNoErrors();
@@ -69,6 +71,7 @@ class ReviewFixesTest extends TestCase
         $partCost = 2 * (float) $part->unit_cost;
 
         $this->runToCompletion($mr, '10', [['spare_part_id' => $part->id, 'quantity' => 2]]);
+        $this->actingAs($this->user('admin'))->post("/requests/{$mr->id}/labor-cost", ['cost_labor' => '10'])->assertRedirect();
         $this->actingAs($this->user('employee'))->post("/requests/{$mr->id}/confirm", ['resolved' => '0'])->assertRedirect();
         $this->assertSame(RequestStatus::Reopened, $mr->fresh()->status);
 
@@ -77,8 +80,8 @@ class ReviewFixesTest extends TestCase
         $mr->refresh();
         $this->assertSame(RequestStatus::Completed, $mr->status);
         $this->assertEqualsWithDelta($partCost, (float) $mr->cost_parts, 0.001);
-        $this->assertEqualsWithDelta(15.0, (float) $mr->cost_labor, 0.001);
-        $this->assertEqualsWithDelta($partCost + 15.0, $mr->totalCost(), 0.001);
+        $this->assertEqualsWithDelta(10.0, (float) $mr->cost_labor, 0.001);
+        $this->assertEqualsWithDelta($partCost + 10.0, $mr->totalCost(), 0.001);
         $this->assertSame($stockBefore - 2, $part->fresh()->quantity);
     }
 
@@ -114,7 +117,7 @@ class ReviewFixesTest extends TestCase
     {
         $mr = $this->newRequest();
         $stale = MaintenanceRequest::findOrFail($mr->id);
-        $this->actingAs($this->user('coord'))->post("/requests/{$mr->id}/cancel")->assertRedirect();
+        $this->actingAs($this->user('coord'))->post("/requests/{$mr->id}/cancel", ['note' => 'duplicate request'])->assertRedirect();
 
         $this->expectException(ValidationException::class);
         app(RequestWorkflow::class)->transition($stale, RequestStatus::UnderReview, $this->user('coord'));
@@ -233,7 +236,7 @@ class ReviewFixesTest extends TestCase
         $this->assertContains($subscriptionOf('tech1'), $byTitle('not resolved'));
         $this->assertContains($subscriptionOf('coord'), $byTitle('not resolved'));
 
-        $this->actingAs($this->user('coord'))->post("/requests/{$mr->id}/cancel")->assertRedirect();
+        $this->actingAs($this->user('coord'))->post("/requests/{$mr->id}/cancel", ['note' => 'duplicate request'])->assertRedirect();
         $this->assertContains($subscriptionOf('tech1'), $byTitle('Request cancelled'));
         $this->assertContains($subscriptionOf('employee'), $byTitle('Request cancelled'));
     }
@@ -254,7 +257,7 @@ class ReviewFixesTest extends TestCase
         $this->actingAs($this->user('employee'))->get('/notifications/'.$json['items'][0]['id'].'/open')->assertForbidden();
     }
 
-    public function test_request_change_event_targets_staff_department_technician_requester_and_request_channels(): void
+    public function test_request_change_event_targets_staff_department_current_technician_and_requester_channels(): void
     {
         Event::fake([RequestChanged::class]);
         $mr = $this->newRequest();
@@ -268,12 +271,12 @@ class ReviewFixesTest extends TestCase
             return ! $e->isNew
                 && $e->payload['status'] === RequestStatus::Assigned->value
                 && $e->payload['statusLabel'] === Localized::all(fn () => RequestStatus::Assigned->label())
-                && $channels === ['private-staff', 'private-department.'.$mr->department_id, 'private-request.'.$mr->id,
+                && $channels === ['private-staff', 'private-department.'.$mr->department_id,
                     'private-technician.'.$tech->id, 'private-user.'.$mr->created_by_id];
         });
     }
 
-    public function test_private_channel_authorization_follows_request_visibility(): void
+    public function test_private_channels_admit_only_their_own_audience(): void
     {
         $mr = $this->newRequest();
         config(['broadcasting.default' => 'reverb']);
@@ -285,10 +288,6 @@ class ReviewFixesTest extends TestCase
         $auth('employee', 'private-staff')->assertForbidden();
         $auth('kitchen', 'private-department.'.$mr->department_id)->assertOk();
         $auth('tech1', 'private-department.'.$mr->department_id)->assertForbidden();
-        $auth('employee', 'private-request.'.$mr->id)->assertOk();
-        $auth('tech2', 'private-request.'.$mr->id)->assertForbidden();
-        $mr->update(['assigned_technician_id' => $this->user('tech2')->id, 'status' => RequestStatus::Assigned]);
-        $auth('tech2', 'private-request.'.$mr->id)->assertOk();
         $auth('tech1', 'private-user.'.$this->user('employee')->id)->assertForbidden();
     }
 }

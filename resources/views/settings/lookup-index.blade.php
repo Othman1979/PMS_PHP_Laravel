@@ -1,9 +1,8 @@
 @php $isPriority = $prefix === 'priorities'; @endphp
 <x-layouts.app :title="__($titleKey)">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="mb-0">{{ __($titleKey) }}</h2>
+    <x-page-header :title="__($titleKey)">
         <a class="btn btn-primary" href="{{ route($prefix.'.create') }}">+ {{ __('Add') }}</a>
-    </div>
+    </x-page-header>
     <p class="text-muted small">{{ __($titleKey.'_Hint') }}</p>
     <div class="table-responsive">
         <table class="table table-hover align-middle">
@@ -23,7 +22,7 @@
                 @forelse ($items as $item)
                     <tr>
                         @if ($isPriority)
-                            <td><x-status-badge :status="$item" /></td>
+                            <td>{{ $item->toBadge() }}</td>
                         @endif
                         <td dir="rtl">{{ $item->name_ar }}@if ($isPriority && $item->hint_ar) <div class="small text-muted">{{ $item->hint_ar }}</div>@endif</td>
                         <td dir="ltr">{{ $item->name_en }}@if ($isPriority && $item->hint_en) <div class="small text-muted">{{ $item->hint_en }}</div>@endif</td>
@@ -38,19 +37,16 @@
                             <td>{{ $item->sort_order }}</td>
                         @endif
                         <td>{{ $item->requests_count }}</td>
-                        <td><span class="badge {{ $item->is_active ? 'bg-success' : 'bg-secondary' }}">{{ $item->is_active ? __('Active') : __('Inactive') }}</span></td>
+                        <td><x-active-badge :active="$item->is_active" /></td>
                         <td class="text-nowrap">
                             <a class="btn btn-sm btn-outline-secondary" href="{{ route($prefix.'.edit', $item) }}">{{ __('Edit') }}</a>
                             @if ($item->requests_count === 0)
-                                <form action="{{ route($prefix.'.destroy', $item) }}" method="post" class="d-inline" onsubmit="return confirm(@js(__('AreYouSure')))">
-                                    @csrf @method('delete')
-                                    <button class="btn btn-sm btn-outline-danger">{{ __('Delete') }}</button>
-                                </form>
+                                <x-delete-button :action="route($prefix.'.destroy', $item)" />
                             @endif
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="8" class="text-center text-muted">{{ __('NoData') }}</td></tr>
+                    <x-empty-row cols="8" />
                 @endforelse
             </tbody>
         </table>

@@ -1,16 +1,12 @@
 <x-layouts.app :title="__('PurchaseRequests')">
-    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-        <h2 class="mb-0">{{ __('PurchaseRequests') }}</h2>
+    <x-page-header :title="__('PurchaseRequests')" class="flex-wrap gap-2">
         <a class="btn btn-primary" href="{{ route('purchases.create') }}">+ {{ __('NewPurchaseRequest') }}</a>
-    </div>
+    </x-page-header>
 
     <form method="get" class="row g-2 mb-3">
         <div class="col-auto">
             <select name="status" class="form-select" onchange="this.form.submit()">
-                <option value="">{{ __('Status') }}</option>
-                @foreach (\App\Enums\PurchaseRequestStatus::cases() as $s)
-                    <option value="{{ $s->value }}" @selected($status === $s)>{{ $s->label() }}</option>
-                @endforeach
+                <x-form.options :options="\App\Enums\PurchaseRequestStatus::cases()" :value="$status" :placeholder="__('Status')" />
             </select>
         </div>
     </form>
@@ -26,12 +22,12 @@
                         <td><a href="{{ route('purchases.show', $p) }}">{{ $p->number }}</a></td>
                         <td class="text-nowrap">{{ $p->created_at->format('Y-m-d') }}</td>
                         <td>{{ $p->createdBy?->full_name }}</td>
-                        <td class="small">{{ $p->items->map(fn ($i) => $i->part_name.' × '.$i->quantity)->implode('، ') }}</td>
+                        <td class="small">{{ $p->items->map(fn ($i) => $i->part_name.' × '.$i->quantity)->implode(__('ListSeparator')) }}</td>
                         <td>{{ number_format($p->estimatedTotal(), 2) }}</td>
-                        <td><x-status-badge :status="$p->status" /></td>
+                        <td>{{ $p->status->toBadge() }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="text-center text-muted">{{ __('NoData') }}</td></tr>
+                    <x-empty-row cols="6" />
                 @endforelse
             </tbody>
         </table>

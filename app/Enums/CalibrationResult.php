@@ -4,7 +4,7 @@ namespace App\Enums;
 
 enum CalibrationResult: string
 {
-    use HasLabel;
+    use HasBadge, HasLabel;
 
     private const LABEL_PREFIX = 'CalResult_';
 

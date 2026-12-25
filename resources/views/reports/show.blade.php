@@ -1,12 +1,12 @@
 <x-layouts.app :title="$report->title()">
     <x-slot:styles>
-        <link rel="stylesheet" href="{{ asset('lib/tabulator/tabulator.min.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\Asset::url('css/reports.css') }}">
+        <link rel="stylesheet" href="{{ \App\Support\Asset::url('lib/tabulator/tabulator.min.css') }}">
     </x-slot:styles>
 
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h2 class="mb-0">{{ __('Reports') }}</h2>
-        @include('reports._toolbar', ['printJs' => 'window.reportGrid && window.reportGrid.print()'])
-    </div>
+    <x-page-header :title="__('Reports')" class="flex-wrap gap-2">
+        @include('reports._toolbar')
+    </x-page-header>
 
     @include('reports._tabs')
     @include('reports._filters')
@@ -23,12 +23,7 @@
             <div class="report-grid-tools">
                 <input type="search" class="form-control form-control-sm" id="reportSearch" placeholder="{{ __('QuickSearch') }}" aria-label="{{ __('QuickSearch') }}">
                 <select class="form-select form-select-sm" id="reportGroup" aria-label="{{ __('GroupBy') }}">
-                    <option value="">{{ __('NoGrouping') }}</option>
-                    @foreach ($columns as $c)
-                        @if (! empty($c['groupable']))
-                            <option value="{{ $c['key'] }}" @selected($report->defaultGroup() === $c['key'])>{{ __('GroupBy') }}: {{ $c['label'] }}</option>
-                        @endif
-                    @endforeach
+                    <x-form.options :options="collect($columns)->filter(fn ($c) => ! empty($c['groupable']))->mapWithKeys(fn ($c) => [$c['key'] => __('GroupBy').': '.$c['label']])" :value="$report->defaultGroup()" :placeholder="__('NoGrouping')" />
                 </select>
                 <div class="dropdown">
                     <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">{{ __('Columns') }}</button>
@@ -41,6 +36,7 @@
 
     <script type="application/json" id="reportData">{!! json_encode([
         'title' => $report->title(),
+        'company' => \App\Support\Branding::fullName(),
         'filters' => $filters->describe(),
         'columns' => $columns,
         'rows' => $rows,
@@ -56,7 +52,7 @@
     ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
 
     <x-slot:scripts>
-        <script src="{{ asset('lib/tabulator/tabulator.min.js') }}"></script>
-        <script src="{{ asset('js/report-grid.js') }}?v={{ filemtime(public_path('js/report-grid.js')) }}"></script>
+        <x-script src="lib/tabulator/tabulator.min.js" />
+        <x-script src="js/report-grid.js" />
     </x-slot:scripts>
 </x-layouts.app>

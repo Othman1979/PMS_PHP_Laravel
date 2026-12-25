@@ -6,56 +6,26 @@
             <form method="post" action="{{ $isEdit ? route('users.update', $user) : route('users.store') }}">
                 @csrf
                 @if ($isEdit) @method('put') @endif
+                <x-form.input name="full_name" :label="__('FullName')" :value="$user->full_name" required maxlength="150" />
+                <x-form.input name="username" :label="__('UserName')" :value="$user->username" required autocomplete="off" autocapitalize="none" dir="ltr" />
+                <x-form.input name="phone" :label="__('Phone')" :value="$user->phone" dir="ltr" />
+                <x-form.select name="department_id" :label="__('Department')" :value="$user->department_id" :options="$departments" :placeholder="__('None')" />
+                <x-form.select name="role" :label="__('Role')" :value="$user->role" :options="$roles" />
                 <div class="mb-3">
-                    <label class="form-label" for="full_name">{{ __('FullName') }}</label>
-                    <input id="full_name" name="full_name" value="{{ old('full_name', $user->full_name) }}" class="form-control" required maxlength="150">
+                    <label class="form-label d-block">{{ __('UserGroups') }}</label>
+                    <div class="form-text mb-2">{{ __('UserGroupsHint') }}</div>
+                    <input type="hidden" name="groups">
+                    @foreach ($groups as $g)
+                        <x-form.check name="groups[]" id="group_{{ $g->id }}" :value="$g->id" :checked="in_array($g->id, array_map('intval', $selectedGroups ?? []), true)" :switch="false" wrap="">{{ $g->localized_name }} <small class="text-muted">({{ $g->permissions->count() }} {{ __('Permissions') }})</small></x-form.check>
+                    @endforeach
                 </div>
-                <div class="mb-3">
-                    <label class="form-label" for="username">{{ __('UserName') }}</label>
-                    <input id="username" name="username" value="{{ old('username', $user->username) }}" class="form-control" required autocomplete="off" autocapitalize="none" dir="ltr">
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="phone">{{ __('Phone') }}</label>
-                    <input id="phone" name="phone" value="{{ old('phone', $user->phone) }}" class="form-control" dir="ltr">
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="department_id">{{ __('Department') }}</label>
-                    <select id="department_id" name="department_id" class="form-select">
-                        <option value="">{{ __('None') }}</option>
-                        @foreach ($departments as $d)
-                            <option value="{{ $d->id }}" @selected(old('department_id', $user->department_id) == $d->id)>{{ $d->localized_name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="role">{{ __('Role') }}</label>
-                    <select id="role" name="role" class="form-select">
-                        @foreach (\App\Enums\Role::cases() as $r)
-                            <option value="{{ $r->value }}" @selected(old('role', $user->role?->value) === $r->value)>{{ $r->label() }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="specialty">{{ __('Specialty') }} <small class="text-muted">({{ \App\Enums\Role::Technician->label() }})</small></label>
-                    <select id="specialty" name="specialty" class="form-select">
-                        <option value="">{{ __('None') }}</option>
-                        @foreach (\App\Enums\EquipmentCategory::cases() as $c)
-                            <option value="{{ $c->value }}" @selected(old('specialty', $user->specialty?->value) === $c->value)>{{ $c->label() }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="password">{{ $isEdit ? __('NewPassword') : __('Password') }}</label>
-                    <input id="password" name="password" type="password" class="form-control" autocomplete="new-password" @required(! $isEdit) minlength="4">
-                    @if ($isEdit)<div class="form-text">{{ __('NewPasswordHint') }}</div>@endif
-                </div>
-                <div class="form-check form-switch mb-3">
-                    <input type="hidden" name="is_active" value="0">
-                    <input class="form-check-input" type="checkbox" id="is_active" name="is_active" value="1" @checked(old('is_active', $user->is_active))>
-                    <label class="form-check-label" for="is_active">{{ __('Active') }}</label>
-                </div>
-                <button type="submit" class="btn btn-primary">{{ __('Save') }}</button>
-                <a href="{{ route('users.index') }}" class="btn btn-outline-secondary">{{ __('Cancel') }}</a>
+                <x-form.select name="trade" :label="__('TechnicianTrade')" :value="$user->trade" :options="\App\Enums\TechnicianTrade::cases()" :placeholder="__('None')" />
+                <x-form.select name="specialty" :value="$user->specialty" :options="\App\Enums\EquipmentCategory::cases()" :placeholder="__('None')">
+                    <x-slot:label>{{ __('Specialty') }} <small class="text-muted">({{ \App\Enums\Role::Technician->label() }})</small></x-slot:label>
+                </x-form.select>
+                <x-form.input name="password" :label="$isEdit ? __('NewPassword') : __('Password')" :hint="$isEdit ? __('NewPasswordHint') : null" type="password" autocomplete="new-password" :required="! $isEdit" minlength="4" />
+                <x-form.check name="is_active" :label="__('Active')" :checked="$user->is_active" />
+                <x-form.actions :cancel="route('users.index')" />
             </form>
         </div>
     </div>

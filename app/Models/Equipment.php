@@ -36,6 +36,7 @@ class Equipment extends Model
             'last_maintenance_date' => 'date',
             'next_maintenance_date' => 'date',
             'purchase_price' => 'decimal:2',
+            'label_printed_at' => 'datetime',
             'has_warranty' => 'boolean',
             'food_contact' => 'boolean',
             'is_critical' => 'boolean',
@@ -46,6 +47,33 @@ class Equipment extends Model
             'next_calibration_date' => 'date',
             'commissioned_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Number after the highest EQ- code in use, so gaps left by deleted equipment never cause a repeat.
+     *
+     * @param  iterable<int, string>  $reserved  codes about to be saved that must not be handed out
+     */
+    public static function nextCodeNumber(iterable $reserved = []): int
+    {
+        return (int) static::query()->where('code', 'like', 'EQ-%')->pluck('code')->concat($reserved)
+            ->map(fn (string $code) => preg_match('/^EQ-(\d{1,9})$/i', $code, $match) ? (int) $match[1] : 0)
+            ->max() + 1;
+    }
+
+    public static function formatCode(int $number): string
+    {
+        return sprintf('EQ-%04d', $number);
+    }
+
+    public static function nextCode(): string
+    {
+        return static::formatCode(static::nextCodeNumber());
+    }
+
+    public function labelWithDepartment(): string
+    {
+        return $this->department ? $this->name.' · '.$this->department->localized_name : $this->name;
     }
 
     public function department(): BelongsTo
@@ -73,19 +101,16 @@ class Equipment extends Model
         return $this->belongsTo(User::class, 'commissioned_by_id');
     }
 
-    /** Food-contact, CCP/oPRP or critical equipment: the HACCP-relevant set that gets the stricter rules. */
     public function isFoodSafetyRelevant(): bool
     {
         return $this->food_contact || $this->is_critical || filled($this->ccp_reference);
     }
 
-    /** CCP/oPRP or critical equipment: every fault is treated as a food-safety fault without asking the reporter. */
     public function autoEscalatesFoodSafety(): bool
     {
         return $this->is_critical || filled($this->ccp_reference);
     }
 
-    /** New or modified food-safety-relevant equipment needs a trial run and sign-off before it may be "Working". */
     public function requiresCommissioning(): bool
     {
         return $this->isFoodSafetyRelevant() && $this->commissioned_at === null;
@@ -96,24 +121,30 @@ class Equipment extends Model
         return $this->purchase_spec_url !== null && $this->conformity_doc_url !== null;
     }
 
-    public function calibrationStatus(int $dueSoonDays = 30): CalibrationStatus
+    public function calibrationStatus(): CalibrationStatus
     {
         if (! $this->is_measuring_device) {
             return CalibrationStatus::NotRequired;
         }
-        if ($this->next_calibration_date === null) {
-            return CalibrationStatus::Missing;
-        }
-        if ($this->next_calibration_date->isPast() && ! $this->next_calibration_date->isToday()) {
-            return CalibrationStatus::Expired;
-        }
+        $due = $this->next_calibration_date;
 
-        return $this->next_calibration_date->lte(today()->addDays($dueSoonDays)) ? CalibrationStatus::DueSoon : CalibrationStatus::Valid;
+        return match (true) {
+            $due === null => CalibrationStatus::Missing,
+            $due->lt(today()) => CalibrationStatus::Expired,
+            $due->lte(today()->addDays(30)) => CalibrationStatus::DueSoon,
+            default => CalibrationStatus::Valid,
+        };
     }
 
     public function isCalibrationExpired(): bool
     {
         return $this->calibrationStatus() === CalibrationStatus::Expired;
+    }
+
+    #[Scope]
+    protected function inBranch(Builder $query, ?int $branchId): void
+    {
+        $query->when($branchId, fn (Builder $q) => $q->whereIn('department_id', Department::query()->withoutEagerLoads()->select('id')->where('branch_id', $branchId)));
     }
 
     #[Scope]
@@ -131,10 +162,5 @@ class Equipment extends Model
     public function isUnderWarranty(): bool
     {
         return $this->has_warranty && $this->warranty_end !== null && $this->warranty_end->endOfDay()->isFuture();
-    }
-
-    public function warrantyExpiresWithin(int $days): bool
-    {
-        return $this->isUnderWarranty() && $this->warranty_end->lte(today()->addDays($days));
     }
 }

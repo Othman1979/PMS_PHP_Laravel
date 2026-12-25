@@ -12,16 +12,17 @@
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-start mb-2">
                             <strong>{{ $r->request_number }}</strong>
-                            <x-status-badge :status="$r->priority" />
+                            {{ $r->priority->toBadge() }}
                         </div>
-                        <div class="mb-2"><x-status-badge :status="$r->status" /> <x-due-badge :request="$r" /></div>
-                        <div class="fw-semibold">{{ $r->equipment?->name ?? $r->department?->localized_name }}</div>
-                        <div class="small text-muted mb-2">{{ $r->department?->localized_name }}@if ($r->equipment?->location) · 📍 {{ $r->equipment->location }}@endif</div>
+                        <div class="mb-2">{{ $r->status->toBadge() }} <x-due-badge :request="$r" /></div>
+                        <div class="fw-semibold">{{ $r->equipment?->name ?? __('GeneralFault') }}</div>
+                        <div class="small text-muted mb-2">{{ $r->department?->localized_name }} · {{ $r->equipment?->location ?? $r->location }}</div>
+                        <div class="small mb-2">{{ $r->isLeadTechnician(auth()->user()) ? __('LeadTechnician') : __('Participant') }}</div>
                         <p class="mb-2">{{ \Illuminate\Support\Str::limit($r->description, 140) }}</p>
                         <small class="text-muted">{{ __('AssignedTo') }}: {{ $r->assigned_at?->format('Y-m-d H:i') }} ({{ str_replace('{0}', $r->created_at->diffForHumans(now(), ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE]), __('ElapsedSince')) }})</small>
                     </div>
                     <div class="card-footer bg-transparent">
-                        <span class="btn {{ $r->status === \App\Enums\RequestStatus::Assigned ? 'btn-warning' : 'btn-primary' }} w-100">{{ $r->status === \App\Enums\RequestStatus::Assigned ? __('AcceptAndStart') : __('OpenTask') }}</span>
+                        <span class="btn btn-primary w-100">{{ $r->status === \App\Enums\RequestStatus::Assigned && $r->isLeadTechnician(auth()->user()) ? __('AcceptAndStart') : __('OpenTask') }}</span>
                     </div>
                 </a>
             </div>
@@ -34,7 +35,7 @@
             @foreach ($recentDone as $r)
                 <a href="{{ route('requests.show', $r) }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
                     <span>{{ $r->request_number }} — {{ $r->equipment?->name ?? $r->department?->localized_name }}</span>
-                    <x-status-badge :status="$r->status" />
+                    {{ $r->status->toBadge() }}
                 </a>
             @endforeach
         </div>

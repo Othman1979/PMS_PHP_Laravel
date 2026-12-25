@@ -4,25 +4,34 @@ namespace App\Models;
 
 use App\Enums\DepartmentConfirmation;
 use App\Enums\RequestStatus;
-use App\Enums\Role;
+use App\Models\Concerns\RequestAccess;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'request_number', 'equipment_id', 'department_id', 'created_by_id', 'description', 'priority_id', 'fault_type_id', 'fault_cause_id', 'status',
+    'request_number', 'equipment_id', 'department_id', 'created_by_id', 'description', 'location', 'priority_id', 'fault_type_id', 'fault_cause_id', 'postpone_reason_id', 'repair_action_id', 'status',
     'assigned_technician_id', 'assigned_at', 'due_at', 'escalated_at', 'accepted_at', 'started_at', 'completed_at', 'closed_at',
     'is_under_warranty', 'is_preventive', 'preventive_maintenance_plan_id', 'cost_labor', 'cost_parts',
     'resolution_notes', 'technician_notes', 'department_confirmation',
     'food_safety_impact', 'affected_product', 'food_safety_decision', 'is_temporary_repair', 'permanent_repair_due', 'follow_up_of_id',
     'released_at', 'released_by_id', 'release_checklist', 'release_notes',
+    'archived_at', 'cancelled_at', 'cancelled_by_id', 'cancel_reason',
 ])]
 class MaintenanceRequest extends Model
 {
-    /** Points signed off before food-contact equipment goes back into production (label keys: Release_<item>). */
+    use RequestAccess;
+
+    public const ASSIGNABLE = [RequestStatus::New, RequestStatus::UnderReview, RequestStatus::Reopened];
+
+    public const IN_HAND = [RequestStatus::Assigned, RequestStatus::Accepted, RequestStatus::InProgress, RequestStatus::WaitingParts];
+
+    public const COMPLETABLE = [RequestStatus::InProgress, RequestStatus::WaitingParts];
+
     public const RELEASE_CHECKLIST = ['tools_removed', 'cleaned', 'sanitized', 'function_checked'];
 
     protected function casts(): array
@@ -37,6 +46,8 @@ class MaintenanceRequest extends Model
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
             'closed_at' => 'datetime',
+            'archived_at' => 'datetime',
+            'cancelled_at' => 'datetime',
             'is_under_warranty' => 'boolean',
             'is_preventive' => 'boolean',
             'food_safety_impact' => 'boolean',
@@ -74,6 +85,16 @@ class MaintenanceRequest extends Model
         return $this->belongsTo(FaultCause::class);
     }
 
+    public function postponeReason(): BelongsTo
+    {
+        return $this->belongsTo(PostponeReason::class);
+    }
+
+    public function repairAction(): BelongsTo
+    {
+        return $this->belongsTo(RepairAction::class);
+    }
+
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_id');
@@ -84,7 +105,59 @@ class MaintenanceRequest extends Model
         return $this->belongsTo(User::class, 'assigned_technician_id');
     }
 
-    /** The temporary-repair request this follow-up was generated from. */
+    public function teamMembers(): HasMany
+    {
+        return $this->hasMany(RequestTechnician::class, 'request_id')->orderBy('id');
+    }
+
+    /** @return Collection<int, RequestTechnician> */
+    public function activeTeamMembers(): Collection
+    {
+        return $this->teamMembers->whereNull('removed_at');
+    }
+
+    /** @return list<int> */
+    public function technicianIds(): array
+    {
+        return array_values(array_unique(array_filter([
+            $this->assigned_technician_id,
+            ...$this->activeTeamMembers()->pluck('user_id')->all(),
+        ])));
+    }
+
+    /** @return list<int> */
+    public function actualTechnicianIds(): array
+    {
+        if ($this->teamMembers->isEmpty() && $this->completed_at !== null) {
+            return array_values(array_filter([$this->assigned_technician_id]));
+        }
+
+        return $this->teamMembers->whereNotNull('worked_at')->pluck('user_id')->all();
+    }
+
+    #[Scope]
+    protected function assignedTo(Builder $query, int $userId): void
+    {
+        $query->where(fn (Builder $team) => $team
+            ->where('assigned_technician_id', $userId)
+            ->orWhereHas('teamMembers', fn (Builder $member) => $member->where('user_id', $userId)->whereNull('removed_at')));
+    }
+
+    #[Scope]
+    protected function openTasksOf(Builder $query, User $technician): void
+    {
+        $query->assignedTo($technician->id)->whereIn('status', self::IN_HAND)
+            ->orderByRaw('case when due_at is not null and due_at < ? then 0 else 1 end', [now()])
+            ->orderByRaw(Priority::rankSql().' desc')->orderBy('due_at')->orderBy('assigned_at');
+    }
+
+    #[Scope]
+    protected function lastDoneBy(Builder $query, User $technician): void
+    {
+        $query->assignedTo($technician->id)->whereIn('status', [RequestStatus::Completed, RequestStatus::Closed])
+            ->latest('completed_at')->limit(5);
+    }
+
     public function followUpOf(): BelongsTo
     {
         return $this->belongsTo(self::class, 'follow_up_of_id');
@@ -98,6 +171,11 @@ class MaintenanceRequest extends Model
     public function releasedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'released_by_id');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by_id');
     }
 
     public function plan(): BelongsTo
@@ -135,13 +213,19 @@ class MaintenanceRequest extends Model
         return ! in_array($this->status, RequestStatus::closed(), true);
     }
 
-    /** Past the SLA deadline of its priority and still not completed. */
     public function isOverdue(): bool
     {
         return $this->due_at !== null && $this->isOpen() && $this->due_at->isPast();
     }
 
-    /** Food-contact equipment must be cleaned, sanitized and signed off before the request can be closed. */
+    public function clearClosure(): static
+    {
+        return $this->fill([
+            'completed_at' => null, 'closed_at' => null, 'archived_at' => null, 'escalated_at' => null,
+            'cancelled_at' => null, 'cancelled_by_id' => null, 'cancel_reason' => null,
+        ]);
+    }
+
     public function requiresRelease(): bool
     {
         return $this->equipment !== null && $this->equipment->food_contact;
@@ -152,17 +236,9 @@ class MaintenanceRequest extends Model
         return $this->released_at !== null;
     }
 
-    /** Open follow-up (permanent repair) still pending for a temporary repair. */
     public function hasOpenFollowUp(): bool
     {
         return $this->followUps()->whereNotIn('status', RequestStatus::closedValues())->exists();
-    }
-
-    /** Admin, food-safety officer or the department's manager may sign the release checklist. */
-    public function canRelease(User $user): bool
-    {
-        return $user->canApproveFoodSafety()
-            || ($user->role === Role::DepartmentManager && $this->department_id === $user->department_id);
     }
 
     #[Scope]
@@ -171,38 +247,33 @@ class MaintenanceRequest extends Model
         $query->whereNotNull('due_at')->where('due_at', '<', now())->whereNotIn('status', RequestStatus::closedValues());
     }
 
-    /** Requests a user may see: staff see all, technicians only what is assigned to them, managers their department, others their own. */
     #[Scope]
-    protected function visibleTo(Builder $query, User $user): void
+    protected function inBranch(Builder $query, ?int $branchId): void
     {
-        match ($user->role) {
-            Role::Admin, Role::Coordinator, Role::FoodSafety => null,
-            Role::DepartmentManager => $query->where('department_id', $user->department_id),
-            Role::Technician => $query->where('assigned_technician_id', $user->id),
-            default => $query->where('created_by_id', $user->id),
-        };
+        $query->when($branchId, fn (Builder $q) => $q->whereIn('department_id', Department::query()->withoutEagerLoads()->select('id')->where('branch_id', $branchId)));
     }
 
-    public function isVisibleTo(User $user): bool
+    #[Scope]
+    protected function archived(Builder $query, bool $archived = true): void
     {
-        return match ($user->role) {
-            Role::Admin, Role::Coordinator, Role::FoodSafety => true,
-            Role::DepartmentManager => $this->department_id === $user->department_id,
-            Role::Technician => $this->assigned_technician_id === $user->id,
-            default => $this->created_by_id === $user->id,
-        };
+        $archived ? $query->whereNotNull('archived_at') : $query->whereNull('archived_at');
     }
 
-    /** Requester or the requester's department manager (and admin) may confirm / reopen / cancel. */
-    public function isRequesterSide(User $user): bool
+    public function isArchived(): bool
     {
-        return $this->created_by_id === $user->id
-            || ($user->role === Role::DepartmentManager && $this->department_id === $user->department_id)
-            || $user->isAdmin();
+        return $this->archived_at !== null;
     }
 
-    public function isAssignedTo(User $user): bool
+    #[Scope]
+    protected function archivable(Builder $query, int $days): void
     {
-        return $user->isAdmin() || $this->assigned_technician_id === $user->id;
+        $cutoff = now()->subDays($days);
+        $query->whereNull('archived_at')
+            ->whereIn('status', RequestStatus::closedValues())
+            ->where(fn (Builder $q) => $q
+                ->where(fn (Builder $c) => $c->where('status', RequestStatus::Cancelled)->where('cancelled_at', '<', $cutoff))
+                ->orWhere(fn (Builder $c) => $c->where('status', RequestStatus::Closed)->where('closed_at', '<', $cutoff))
+                ->orWhere(fn (Builder $c) => $c->where('status', RequestStatus::Completed)->where('completed_at', '<', $cutoff))
+                ->orWhere(fn (Builder $c) => $c->whereNull('cancelled_at')->whereNull('closed_at')->whereNull('completed_at')->where('updated_at', '<', $cutoff)));
     }
 }

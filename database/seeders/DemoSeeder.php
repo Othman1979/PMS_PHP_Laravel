@@ -32,7 +32,7 @@ class DemoSeeder extends Seeder
             ['kitchen', 'مشرف المطبخ', Role::DepartmentManager, $kitchen, null],
             ['employee', 'موظف المطبخ', Role::Employee, $kitchen, null],
         ] as [$username, $name, $role, $dept, $specialty]) {
-            User::updateOrCreate(['username' => $username], [
+            $user = User::updateOrCreate(['username' => $username], [
                 'full_name' => $name,
                 'password' => '1234',
                 'role' => $role,
@@ -40,6 +40,7 @@ class DemoSeeder extends Seeder
                 'specialty' => $specialty,
                 'is_active' => true,
             ]);
+            $user->attachDefaultGroup();
         }
 
         if (Equipment::query()->exists()) {
@@ -80,7 +81,6 @@ class DemoSeeder extends Seeder
             'checklist_id' => Checklist::where('category', EquipmentCategory::Refrigeration)->value('id'),
             'next_due_date' => today()->addDays(5),
         ]);
-        $freezer->update(['next_maintenance_date' => today()->addDays(5)]);
 
         foreach ([
             ['Door Gasket (Universal)', 10, 45, 3, true], ['Hood Filter', 6, 120, 2, false],

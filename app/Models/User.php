@@ -3,17 +3,22 @@
 namespace App\Models;
 
 use App\Enums\EquipmentCategory;
+use App\Enums\Permission;
 use App\Enums\Role;
+use App\Enums\TechnicianTrade;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Collection;
 
-#[Fillable(['username', 'full_name', 'email', 'phone', 'password', 'role', 'department_id', 'specialty', 'locale', 'is_active'])]
+#[Fillable(['username', 'full_name', 'email', 'phone', 'password', 'role', 'department_id', 'specialty', 'trade', 'locale', 'is_active', 'is_developer'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements HasLocalePreference
 {
@@ -26,8 +31,20 @@ class User extends Authenticatable implements HasLocalePreference
             'password' => 'hashed',
             'role' => Role::class,
             'specialty' => EquipmentCategory::class,
+            'trade' => TechnicianTrade::class,
             'is_active' => 'boolean',
+            'is_developer' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // A new password also signs the phone app out.
+        static::updating(function (self $user) {
+            if ($user->isDirty('password')) {
+                $user->api_token = null;
+            }
+        });
     }
 
     public function department(): BelongsTo
@@ -35,14 +52,19 @@ class User extends Authenticatable implements HasLocalePreference
         return $this->belongsTo(Department::class);
     }
 
-    public function pushSubscriptions(): HasMany
+    public function specialtyLabel(): string
     {
-        return $this->hasMany(PushSubscription::class);
+        return implode(' · ', array_filter([$this->trade?->label(), $this->specialty?->label()]));
     }
 
     public function assignedRequests(): HasMany
     {
         return $this->hasMany(MaintenanceRequest::class, 'assigned_technician_id');
+    }
+
+    public function scopeVisibleTo(Builder $query, ?User $viewer): Builder
+    {
+        return $viewer?->isDeveloper() ? $query : $query->where('is_developer', false);
     }
 
     public function hasRole(Role ...$roles): bool
@@ -55,22 +77,98 @@ class User extends Authenticatable implements HasLocalePreference
         return $this->role === Role::Admin;
     }
 
-    /** Admin or Coordinator — the maintenance staff who triage and manage. */
-    public function canManage(): bool
+    /** @return list<string> roles that can be assigned maintenance requests (the admin also works as a technician) */
+    public static function assignableRoles(): array
     {
-        return $this->hasRole(Role::Admin, Role::Coordinator);
+        return [Role::Technician->value, Role::Admin->value];
     }
 
-    /** Admin or the food-safety officer: signs equipment release, commissioning and food-safety decisions. */
-    /** Sees every request regardless of department, so subscribes to the staff-wide channel. */
+    public function canBeAssigned(): bool
+    {
+        return in_array($this->role?->value, self::assignableRoles(), true) && ! $this->is_developer;
+    }
+
+    public function scopeAssignable(Builder $query): Builder
+    {
+        return $query->whereIn('role', self::assignableRoles())->where('is_active', true)->where('is_developer', false);
+    }
+
+    /** @return list<int> */
+    public static function activeIds(Role ...$roles): array
+    {
+        return static::query()->whereIn('role', $roles)->where('is_active', true)->pluck('id')->all();
+    }
+
+    public function isDeveloper(): bool
+    {
+        return (bool) $this->is_developer;
+    }
+
+    public function groups(): BelongsToMany
+    {
+        return $this->belongsToMany(UserGroup::class)->withTimestamps();
+    }
+
+    /** @var Collection<int, string>|null */
+    private ?Collection $resolvedPermissions = null;
+
+    private ?int $resolvedPermissionsVersion = null;
+
+    /** @return Collection<int, string> granted by any of the user's groups */
+    public function permissions(): Collection
+    {
+        if ($this->resolvedPermissions === null || $this->resolvedPermissionsVersion !== UserGroup::$version) {
+            $this->resolvedPermissions = UserGroupPermission::query()
+                ->whereIn('user_group_id', $this->groups()->select('user_groups.id'))
+                ->distinct()
+                ->pluck('permission');
+            $this->resolvedPermissionsVersion = UserGroup::$version;
+        }
+
+        return $this->resolvedPermissions;
+    }
+
+    public function hasPermission(Permission|string $permission): bool
+    {
+        $value = $permission instanceof Permission ? $permission->value : $permission;
+
+        return $this->isAdmin() || $this->permissions()->contains($value);
+    }
+
+    /** Admins are changed by admins only, and holders of the settings permission only by other holders. */
+    public function canManageUser(self $user): bool
+    {
+        return $this->isAdmin() || (! $user->isAdmin()
+            && ($this->hasPermission(Permission::SettingsManage) || ! $user->hasPermission(Permission::SettingsManage)));
+    }
+
+    public function forgetPermissions(): void
+    {
+        $this->resolvedPermissions = null;
+    }
+
+    public function attachDefaultGroup(): void
+    {
+        $group = UserGroup::defaultFor($this->role);
+        if ($group !== null) {
+            $this->groups()->syncWithoutDetaching([$group->id]);
+        }
+        $this->forgetPermissions();
+    }
+
+    public function canManage(): bool
+    {
+        return $this->hasPermission(Permission::RequestsAssign);
+    }
+
     public function canWatchAllRequests(): bool
     {
-        return $this->canManage() || $this->isFoodSafety();
+        return $this->hasPermission(Permission::RequestsViewAll);
     }
 
     public function canApproveFoodSafety(): bool
     {
-        return $this->hasRole(Role::Admin, Role::FoodSafety);
+        return $this->hasPermission(Permission::RequestsFoodSafety);
     }
 
     public function isFoodSafety(): bool
@@ -78,25 +176,21 @@ class User extends Authenticatable implements HasLocalePreference
         return $this->role === Role::FoodSafety;
     }
 
-    /** Field technician: only the tasks assigned to them, no menus or browsing. */
     public function isTechnician(): bool
     {
         return $this->role === Role::Technician;
     }
 
-    /** Restaurant staff: only the QR quick-request screen, no menus. */
     public function isEmployee(): bool
     {
         return $this->role === Role::Employee;
     }
 
-    /** Whether the side navigation pane is shown; technicians and employees get a single focused screen. */
     public function hasNavPane(): bool
     {
         return ! $this->isEmployee() && ! $this->isTechnician();
     }
 
-    /** Language the user last chose in the UI; notifications are written in it. */
     public function preferredLocale(): string
     {
         return $this->locale ?: config('app.locale');

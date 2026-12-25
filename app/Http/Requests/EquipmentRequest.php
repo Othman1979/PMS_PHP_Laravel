@@ -5,13 +5,24 @@ namespace App\Http\Requests;
 use App\Enums\EquipmentCategory;
 use App\Enums\EquipmentStatus;
 use App\Models\Equipment;
+use App\Services\FileUploadService;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class EquipmentRequest extends FormRequest
 {
+    private const UPLOADS = [
+        'photo' => ['equipment', 'photo_url'],
+        'manual' => ['manuals', 'manual_file_url'],
+        'warranty_doc' => ['warranty', 'warranty_document_url'],
+        'calibration_certificate' => ['calibration', 'calibration_certificate_url'],
+        'purchase_spec' => ['specs', 'purchase_spec_url'],
+        'conformity_doc' => ['conformity', 'conformity_doc_url'],
+    ];
+
     public function authorize(): bool
     {
         return $this->user()->canManage();
@@ -19,21 +30,17 @@ class EquipmentRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge([
-            'has_warranty' => $this->boolean('has_warranty'),
-            'food_contact' => $this->boolean('food_contact'),
-            'is_critical' => $this->boolean('is_critical'),
-            'hygienic_design' => $this->boolean('hygienic_design'),
-            'is_measuring_device' => $this->boolean('is_measuring_device'),
-        ]);
+        foreach (['has_warranty', 'food_contact', 'is_critical', 'hygienic_design', 'is_measuring_device'] as $checkbox) {
+            $this->merge([$checkbox => $this->boolean($checkbox)]);
+        }
     }
 
     public function rules(): array
     {
-        $file = ['nullable', 'file', 'max:'.config('cmms.upload_max_kb'), 'extensions:'.implode(',', config('cmms.upload_extensions'))];
+        $file = ['nullable', ...FileUploadService::rules()];
 
         return [
-            'code' => ['required', 'string', 'max:50', Rule::unique('equipment', 'code')->ignore($this->route('equipment'))],
+            'code' => [$this->route('equipment') ? 'required' : 'nullable', 'string', 'max:50', Rule::unique('equipment', 'code')->ignore($this->route('equipment'))],
             'name' => ['required', 'string', 'max:200'],
             'category' => ['required', Rule::enum(EquipmentCategory::class)],
             'department_id' => ['required', Rule::exists('departments', 'id')],
@@ -51,7 +58,7 @@ class EquipmentRequest extends FormRequest
             'warranty_provider' => ['nullable', 'exclude_unless:has_warranty,true', 'string', 'max:200'],
             'warranty_number' => ['nullable', 'exclude_unless:has_warranty,true', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:4000'],
-            'photo' => ['nullable', 'image', 'max:'.config('cmms.upload_max_kb')],
+            'photo' => ['nullable', 'image', ...FileUploadService::rules()],
             'manual' => $file,
             'warranty_doc' => $file,
             'food_contact' => ['boolean'],
@@ -69,7 +76,6 @@ class EquipmentRequest extends FormRequest
         ];
     }
 
-    /** Food-safety-relevant equipment may only be "Working" once a trial run has been signed off. */
     public function after(): array
     {
         return [
@@ -93,10 +99,21 @@ class EquipmentRequest extends FormRequest
         ];
     }
 
+    /** @return array<string, string> column => address of every file stored from this form */
+    public function uploads(FileUploadService $files): array
+    {
+        $urls = [];
+        foreach ($this->boolean('has_warranty') ? self::UPLOADS : Arr::except(self::UPLOADS, 'warranty_doc') as $field => [$folder, $column]) {
+            $urls[$column] = $files->url($this->file($field), $folder);
+        }
+
+        return array_filter($urls);
+    }
+
     /** @return array<string, mixed> */
     public function equipmentData(): array
     {
-        $data = collect($this->validated())->except(['photo', 'manual', 'warranty_doc', 'calibration_certificate', 'purchase_spec', 'conformity_doc'])->all();
+        $data = Arr::except($this->validated(), array_keys(self::UPLOADS));
         if (! $data['has_warranty']) {
             $data = [...$data, 'warranty_start' => null, 'warranty_end' => null, 'warranty_provider' => null,
                 'warranty_number' => null, 'warranty_document_url' => null];

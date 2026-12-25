@@ -26,4 +26,4 @@ vendor/bin/pint
 
 ## Deployment
 
-See [docs/DEPLOY-HOSTINGER.md](docs/DEPLOY-HOSTINGER.md) (Arabic, step by step). `database/install/cmms-install.sql` is a ready schema + base data for installs without SSH (import with phpMyAdmin).
+See [docs/DEPLOY-HOSTINGER.md](docs/DEPLOY-HOSTINGER.md) (Arabic, step by step).

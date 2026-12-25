@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
-/** Admin-visible audit trail: who did what, to which record, from where. */
 #[Fillable(['user_id', 'action', 'subject_type', 'subject_id', 'description', 'ip', 'created_at'])]
 class ActivityLog extends Model
 {
@@ -16,13 +15,14 @@ class ActivityLog extends Model
 
     public const ACTIONS = [
         'login', 'login_failed', 'logout',
-        'request_created', 'request_transition',
+        'request_created', 'request_transition', 'request_edited', 'request_team_updated', 'request_labor_cost',
         'equipment_created', 'equipment_updated', 'equipment_deleted', 'equipment_calibrated',
         'calibration_reminder', 'equipment_commissioned',
         'request_released', 'food_safety_decision',
-        'user_created', 'user_updated',
+        'user_created', 'user_updated', 'group_created', 'group_updated', 'group_deleted',
         'purchase_decided', 'stock_adjusted',
-        'settings_updated', 'backup_downloaded', 'data_reset',
+        'settings_updated', 'branding_updated', 'backup_downloaded', 'data_reset', 'request_deleted',
+        'labels_printed',
     ];
 
     protected function casts(): array

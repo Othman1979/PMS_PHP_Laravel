@@ -7,7 +7,6 @@ use App\Services\WebPushService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
-/** Delivers one payload to a set of browser subscriptions off the request cycle. */
 class SendWebPushNotification implements ShouldQueue
 {
     use Queueable;

@@ -1,16 +1,11 @@
 (function () {
-    var btn = document.getElementById('paneToggle');
-    var backdrop = document.getElementById('paneBackdrop');
-    if (!btn) return;
-    var mobile = window.matchMedia('(max-width: 991.98px)');
-    if (localStorage.getItem('cmms-pane-compact') === '1') document.body.classList.add('pane-compact');
-    btn.addEventListener('click', function () {
-        if (mobile.matches) {
-            document.body.classList.toggle('pane-open');
-        } else {
-            var compact = document.body.classList.toggle('pane-compact');
-            localStorage.setItem('cmms-pane-compact', compact ? '1' : '0');
-        }
+    const KEY = 'cmms-pane-compact';
+    const page = document.body.classList;
+    const isMobile = window.matchMedia('(max-width: 991.98px)');
+    if (localStorage.getItem(KEY) === '1') page.add('pane-compact');
+    document.getElementById('paneToggle').addEventListener('click', () => {
+        if (isMobile.matches) page.toggle('pane-open');
+        else localStorage.setItem(KEY, page.toggle('pane-compact') ? '1' : '0');
     });
-    if (backdrop) backdrop.addEventListener('click', function () { document.body.classList.remove('pane-open'); });
+    document.getElementById('paneBackdrop').addEventListener('click', () => page.remove('pane-open'));
 })();

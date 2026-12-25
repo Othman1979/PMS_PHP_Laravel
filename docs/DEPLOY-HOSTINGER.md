@@ -67,9 +67,12 @@ CMMS_ADMIN_USERNAME=admin
 CMMS_ADMIN_PASSWORD=كلمة-سر-قوية-للمدير
 
 VAPID_SUBJECT=mailto:your-email@gmail.com
+
+BROADCAST_CONNECTION=null
 ```
 
 - `CMMS_PUBLIC_URL` هو الرابط اللي بينطبع بملصقات الـ QR. حطّه قبل ما تطبع الملصقات.
+- `BROADCAST_CONNECTION=null` لأنه الاستضافة العادية ما فيها خادم Reverb. الصفحات المفتوحة بتضل تتحدّث لحالها كل كم ثانية.
 - `VAPID_SUBJECT` لازم يكون إيميل حقيقي، لأنه Apple بترفض الإشعارات إذا كان وهمي.
 
 ## 5. التنصيب
@@ -88,13 +91,12 @@ php artisan view:cache
 
 ### بدون SSH
 
-1. من **Databases ← phpMyAdmin** افتح القاعدة، واختار **Import**، وارفع الملف `database/install/cmms-install.sql`.
-2. بهاي الطريقة بينعمل المدير الأول باسم `admin` وكلمة سر `ChangeMe!2026`. غيّرها أول ما تدخل من **تغيير كلمة المرور**.
-3. `APP_KEY` ومفاتيح الإشعارات بينعملوا بأمر `php artisan`. بدون SSH بتشغّله مرة وحدة من **Advanced ← Cron Jobs**: ضيف مهمة كل دقيقة (`* * * * *`) فيها:
+1. تأكد إنك عبّيت `CMMS_ADMIN_USERNAME` و`CMMS_ADMIN_PASSWORD` بملف `.env`. بهدول بتدخل أول مرة.
+2. من **Advanced ← Cron Jobs** ضيف مهمة كل دقيقة (`* * * * *`) بتجهّز المفاتيح والجداول والبيانات الأساسية:
    ```
-   cd /home/u123456789/domains/cmms.triple7foodmasters.com/public_html && /usr/bin/php artisan key:generate --force && /usr/bin/php artisan cmms:vapid --write
+   cd /home/u123456789/domains/cmms.triple7foodmasters.com/public_html && /usr/bin/php artisan key:generate --force && /usr/bin/php artisan cmms:vapid --write && /usr/bin/php artisan migrate --seed --force
    ```
-   استنى دقيقتين، وتأكد من File Manager إنه `APP_KEY` و`VAPID_PUBLIC_KEY` صار فيهم قيم بملف `.env`، وبعدين **امسح هاي المهمة فوراً**. إذا ضلّت، كل دقيقة بيتغيّر المفتاح وبيطلع كل المستخدمين من حساباتهم.
+3. استنى دقيقتين، وتأكد إنه صفحة الدخول فتحت وإنه `APP_KEY` و`VAPID_PUBLIC_KEY` صار فيهم قيم بملف `.env`، وبعدين **امسح هاي المهمة فوراً**. إذا ضلّت، كل دقيقة بيتغيّر المفتاح وبيطلع كل المستخدمين من حساباتهم.
 
 ## 6. المهام المجدولة (Cron)
 
@@ -121,8 +123,8 @@ php artisan view:cache
 2. ارفع الملفات الجديدة فوق القديمة بدون ما تمسح `.env` ولا `public/uploads`.
 3. مع SSH:
    ```
-   php artisan migrate --force
    php artisan optimize:clear
+   php artisan migrate --force
    php artisan config:cache && php artisan route:cache && php artisan view:cache
    ```
 

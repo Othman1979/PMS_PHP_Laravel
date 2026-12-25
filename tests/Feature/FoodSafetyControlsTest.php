@@ -6,16 +6,20 @@ use App\Enums\CalibrationStatus;
 use App\Enums\EquipmentCategory;
 use App\Enums\EquipmentStatus;
 use App\Enums\RequestStatus;
+use App\Enums\Role;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
 use App\Models\Priority;
+use App\Models\RepairAction;
+use App\Models\Setting;
 use App\Models\SparePart;
 use App\Models\User;
+use App\Models\UserGroup;
 use App\Models\UserNotification;
-use App\Services\CalibrationReminder;
+use App\Services\Maintenance\CalibrationReminder;
 use App\Services\RequestWorkflow;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
@@ -66,6 +70,7 @@ class FoodSafetyControlsTest extends TestCase
             'fault_type_id' => FaultType::firstOrFail()->id,
             'fault_cause_id' => FaultCause::firstOrFail()->id,
             'resolution_notes' => 'تم الإصلاح',
+            'repair_action_id' => RepairAction::query()->value('id'),
             ...$extra,
         ];
     }
@@ -84,6 +89,7 @@ class FoodSafetyControlsTest extends TestCase
         $this->assertDatabaseHas('request_timelines', ['request_id' => $mr->id, 'note' => str_replace('{0}', $normal->label(), __('FoodSafetyEscalatedNote'))]);
 
         $this->actingAs($this->user('admin'))->get('/requests?food_safety=1')->assertOk()->assertSee($mr->request_number);
+        Setting::set(Setting::DASHBOARD_WIDGETS, 'food_safety');
         $this->get('/')->assertOk()->assertSee(__('OpenFoodSafetyFaults'));
     }
 
@@ -107,6 +113,25 @@ class FoodSafetyControlsTest extends TestCase
 
         $this->assertFalse($this->requestOn($pos)->food_safety_impact);
         $this->assertTrue($this->requestOn($pos, ['food_safety_impact' => '1'])->food_safety_impact);
+    }
+
+    public function test_a_refused_decision_or_release_is_not_saved(): void
+    {
+        $mr = $this->requestOn($this->oven());
+        $outsider = $this->user('tech3');
+        $outsider->groups()->attach(UserGroup::defaultFor(Role::FoodSafety)->id);
+
+        $this->actingAs($outsider)->get("/requests/{$mr->id}")->assertOk()->assertSee("/requests/{$mr->id}/food-safety", false);
+        $this->post("/requests/{$mr->id}/food-safety", ['food_safety_decision' => 'Discard'])->assertForbidden();
+        $this->assertNull($mr->fresh()->food_safety_decision);
+
+        $this->bringToInProgress($mr);
+        $mr->update(['status' => RequestStatus::Completed, 'completed_at' => now()]);
+        $this->post("/requests/{$mr->id}/release", ['release' => array_fill_keys(MaintenanceRequest::RELEASE_CHECKLIST, '1')])->assertForbidden();
+        $this->assertNull($mr->fresh()->released_at);
+
+        $this->assertDatabaseMissing('activity_logs', ['action' => 'food_safety_decision', 'subject_id' => $mr->id]);
+        $this->assertDatabaseMissing('activity_logs', ['action' => 'request_released', 'subject_id' => $mr->id]);
     }
 
     public function test_food_safety_decision_is_restricted_to_food_safety_roles(): void
@@ -165,7 +190,7 @@ class FoodSafetyControlsTest extends TestCase
         $this->assertSame(RequestStatus::Completed, $mr->status);
         $this->assertTrue($mr->is_temporary_repair);
         $this->assertSame($due, $mr->permanent_repair_due->toDateString());
-        $this->assertSame(25.0, (float) $mr->cost_labor);
+        $this->assertSame(0.0, (float) $mr->cost_labor);
         $this->assertSame(EquipmentStatus::WorkingWithIssues, $mr->equipment->fresh()->status);
 
         $followUp = $mr->followUps()->firstOrFail();
@@ -278,6 +303,7 @@ class FoodSafetyControlsTest extends TestCase
     public function test_food_safety_officer_sees_reports_but_not_user_management(): void
     {
         $this->actingAs($this->user('foodsafety'))->get('/reports/food-safety')->assertOk();
+        Setting::set(Setting::DASHBOARD_WIDGETS, 'food_safety');
         $this->get('/')->assertOk()->assertSee(__('FoodSafetySection'));
         $this->get('/users')->assertForbidden();
     }

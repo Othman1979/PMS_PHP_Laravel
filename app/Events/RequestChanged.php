@@ -5,22 +5,19 @@ namespace App\Events;
 use App\Enums\RequestStatus;
 use App\Models\MaintenanceRequest;
 use App\Support\Localized;
-use Carbon\CarbonInterface;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
-use Illuminate\Queue\SerializesModels;
 
-/**
- * Fired on every create / status change / note of a maintenance request so open screens update without a reload.
- * Labels are sent in both languages; the browser picks the one matching the page.
- */
 class RequestChanged implements ShouldBroadcast, ShouldDispatchAfterCommit, ShouldRescue
 {
-    use Dispatchable, InteractsWithSockets, SerializesModels;
+    use Dispatchable, InteractsWithSockets;
+
+    /** Sent after the response, so nobody waits for the WebSocket server. */
+    public string $connection = 'deferred';
 
     /** @var array<string, mixed> */
     public array $payload;
@@ -42,10 +39,9 @@ class RequestChanged implements ShouldBroadcast, ShouldDispatchAfterCommit, Shou
         $channels = [
             new PrivateChannel('staff'),
             new PrivateChannel('department.'.$p['departmentId']),
-            new PrivateChannel('request.'.$p['id']),
         ];
-        if ($p['technicianId'] !== null) {
-            $channels[] = new PrivateChannel('technician.'.$p['technicianId']);
+        foreach ($p['technicianIds'] as $technicianId) {
+            $channels[] = new PrivateChannel('technician.'.$technicianId);
         }
         if ($p['createdById'] !== null) {
             $channels[] = new PrivateChannel('user.'.$p['createdById']);
@@ -65,13 +61,13 @@ class RequestChanged implements ShouldBroadcast, ShouldDispatchAfterCommit, Shou
      *
      * @return array<string, mixed>
      */
-    public static function payload(MaintenanceRequest $r, bool $isNew, ?CarbonInterface $since = null): array
+    public static function payload(MaintenanceRequest $r, bool $isNew = false): array
     {
-        $r->loadMissing(['equipment', 'department', 'assignedTechnician', 'createdBy', 'priority']);
+        $r->loadMissing(['equipment', 'department', 'assignedTechnician', 'createdBy', 'priority', 'teamMembers.user']);
 
         return [
             'id' => $r->id,
-            'isNew' => $isNew || ($since !== null && $r->created_at->gt($since)),
+            'isNew' => $isNew,
             'requestNumber' => $r->request_number,
             'description' => str($r->description)->limit(100)->toString(),
             'equipment' => $r->equipment?->name,
@@ -79,6 +75,17 @@ class RequestChanged implements ShouldBroadcast, ShouldDispatchAfterCommit, Shou
             'departmentId' => $r->department_id,
             'technician' => $r->assignedTechnician?->full_name,
             'technicianId' => $r->assigned_technician_id,
+            'technicianIds' => $r->technicianIds(),
+            'location' => $r->location,
+            'team' => $r->activeTeamMembers()->map(fn ($member) => [
+                'id' => $member->user_id,
+                'name' => $member->user->full_name,
+                'specialty' => Localized::all(fn () => $member->user->specialtyLabel()),
+                'isLead' => $member->user_id === $r->assigned_technician_id,
+                'confirmedAt' => $member->confirmed_at?->toIso8601String(),
+                'workedAt' => $member->worked_at?->toIso8601String(),
+                'workedAsLead' => $member->worked_as_lead,
+            ])->values()->all(),
             'createdById' => $r->created_by_id,
             'createdBy' => $r->createdBy?->full_name,
             'priorityCritical' => $r->priority->is_critical,
