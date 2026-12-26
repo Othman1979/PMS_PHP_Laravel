@@ -4,6 +4,7 @@ namespace App\Reports;
 
 use App\Models\Equipment;
 use App\Models\EquipmentCalibration;
+use App\Support\RowLinks;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -48,30 +49,39 @@ class CalibrationReport extends Report
             ->orderByDesc('calibrated_at')->orderByDesc('id')
             ->get();
 
-        $rows = $records->map(fn (EquipmentCalibration $c) => $this->row($devices[$c->equipment_id], $c));
+        $link = RowLinks::to('equipment.show');
+        $shared = $devices->map(fn (Equipment $e) => $this->device($e, $link($e->id)));
+        $rows = $records->map(fn (EquipmentCalibration $c) => $this->row($devices[$c->equipment_id], $c) + $shared[$c->equipment_id]);
 
-        $neverCalibrated = $devices->filter(fn (Equipment $e) => ! $records->contains('equipment_id', $e->id) && $e->last_calibration_date === null)
-            ->map(fn (Equipment $e) => $this->row($e, null));
+        $neverCalibrated = $devices->diffKeys($records->keyBy('equipment_id'))->whereNull('last_calibration_date')
+            ->map(fn (Equipment $e) => $this->row($e, null) + $shared[$e->id]);
 
         return $rows->concat($neverCalibrated)->values();
+    }
+
+    /** @return array<string, mixed> what every calibration of the device repeats */
+    private function device(Equipment $e, string $url): array
+    {
+        $status = $e->calibrationStatus();
+
+        return [
+            'equipment' => $e->code.' - '.$e->name,
+            'url' => $url,
+            'department' => $e->department?->localized_name ?? '-',
+            'current' => $status->label(),
+            'current_class' => $status->badge(),
+        ];
     }
 
     /** @return array<string, mixed> */
     private function row(Equipment $e, ?EquipmentCalibration $c): array
     {
-        $status = $e->calibrationStatus();
-
         return [
             'date' => $c?->calibrated_at->format('Y-m-d'),
-            'equipment' => $e->code.' - '.$e->name,
-            'url' => route('equipment.show', $e),
-            'department' => $e->department?->localized_name ?? '-',
             'result' => $c?->result->label() ?? __('Calibration_Missing'),
             'result_class' => $c?->result->badge() ?? 'bg-warning text-dark',
             'provider' => $c?->provider ?? '-',
             'next_due' => ($c?->next_due_date ?? $e->next_calibration_date)?->format('Y-m-d'),
-            'current' => $status->label(),
-            'current_class' => $status->badge(),
             'certificate' => $c?->certificate_number ?? ($c?->certificate_url ? __('ViewDocument') : null),
             'certificate_url' => $c?->certificate_url,
             'recorded_by' => $c?->recordedBy?->full_name ?? '-',

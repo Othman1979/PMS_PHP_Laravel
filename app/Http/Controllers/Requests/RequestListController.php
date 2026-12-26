@@ -8,6 +8,7 @@ use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Department;
+use App\Models\Equipment;
 use App\Models\MaintenanceRequest;
 use App\Models\User;
 use App\Services\Requests\RequestRules;
@@ -44,24 +45,24 @@ class RequestListController extends Controller
 
         $base = MaintenanceRequest::query()->visibleTo($user)->archived($archived)->inBranch($branchId)
             ->when($departmentId, fn ($query) => $query->where('department_id', $departmentId))
-            ->when($createdBy !== '', fn ($query) => $query->whereHas('createdBy', fn ($creator) => $creator
-                ->where('full_name', 'like', "%{$createdBy}%")->orWhere('username', 'like', "%{$createdBy}%")))
+            ->when($createdBy !== '', fn ($query) => $query->whereIn('created_by_id', User::query()->toBase()
+                ->whereAny(['full_name', 'username'], 'like', "%{$createdBy}%")->pluck('id')))
             ->when($search !== '', fn ($query) => $query->where(fn ($match) => $match
                 ->where('request_number', 'like', "%{$search}%")
                 ->orWhere('description', 'like', "%{$search}%")
-                ->orWhereHas('equipment', fn ($equipment) => $equipment->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"))));
+                ->orWhereIn('equipment_id', Equipment::query()->toBase()->whereAny(['name', 'code'], 'like', "%{$search}%")->pluck('id'))));
 
-        $counts = $base->clone()->toBase()->groupBy('status')
-            ->selectRaw('status, count(*) as total, sum(case when due_at < ? then 1 else 0 end) as overdue, sum(food_safety_impact) as food_safety', [now()])
-            ->get()->keyBy('status');
-        $open = $counts->except(RequestStatus::closedValues());
+        $counts = $base->clone()->toBase()->groupBy('status')->selectRaw('status, count(*) as total')->pluck('total', 'status')->map(fn (mixed $total) => (int) $total);
+
+        $overdueCount = $base->clone()->overdue()->count();
+        $foodSafetyCount = $base->clone()->foodSafetyPending()->count();
 
         $requests = $base->with(['equipment', 'department', 'createdBy', 'assignedTechnician', 'priority'])
             ->when($status, fn ($query) => $query->where('status', $status))
             ->when($overdue, fn ($query) => $query->overdue())
-            ->when($foodSafety, fn ($query) => $query->where('food_safety_impact', true)->whereNotIn('status', RequestStatus::closedValues()))
+            ->when($foodSafety, fn ($query) => $query->foodSafetyPending())
             ->latest()->latest('id')
-            ->paginate(25, total: $overdue || $foodSafety ? null : (int) ($status ? $counts->get($status->value)?->total : $counts->sum('total')))
+            ->paginate(25, total: $overdue || $foodSafety ? null : ($status ? $counts->get($status->value, 0) : $counts->sum()))
             ->appends($filters);
 
         return view('requests.index', [
@@ -74,13 +75,13 @@ class RequestListController extends Controller
             'createdBy' => $createdBy,
             'overdue' => $overdue,
             'foodSafety' => $foodSafety,
-            'foodSafetyCount' => (int) $open->sum('food_safety'),
+            'foodSafetyCount' => $foodSafetyCount,
             'archived' => $archived,
             'archivedCount' => $seesArchive ? MaintenanceRequest::query()->visibleTo($user)->archived()->count() : 0,
             'search' => $search,
             'filters' => $filters,
-            'counts' => $counts->map(fn (object $row) => (int) $row->total),
-            'overdueCount' => (int) $open->sum('overdue'),
+            'counts' => $counts,
+            'overdueCount' => $overdueCount,
             'technicians' => $user->canManage() ? User::query()->assignable()->orderBy('full_name')->get(['id', 'full_name']) : collect(),
             'departments' => Department::choices()->when($branchId, fn (Collection $departments, int $id) => $departments->where('branch_id', $id)),
         ]);

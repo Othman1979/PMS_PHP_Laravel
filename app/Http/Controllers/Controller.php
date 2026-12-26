@@ -12,6 +12,10 @@ abstract class Controller
     {
         $redirect = redirect()->route('requests.show', $request);
 
-        return $done ? $redirect : $redirect->with('err', __('Error_StateChanged'))->withInput();
+        if (! $done) {
+            return $redirect->with('err', __('Error_StateChanged'))->withInput();
+        }
+
+        return $redirect->with('ok', $request->wasChanged('status') ? __('RequestNowIs', ['status' => $request->status->label()]) : __('Saved'));
     }
 }

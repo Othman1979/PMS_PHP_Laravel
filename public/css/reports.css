@@ -1,5 +1,5 @@
 /* ===== Reports ===== */
-.report-tabs { display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: thin; padding-bottom: .25rem; margin-bottom: .75rem; border-bottom: 1px solid var(--cmms-border); }
+.report-tabs { display: flex; gap: .25rem; overflow: auto hidden; scrollbar-width: thin; padding-bottom: .25rem; margin-bottom: .75rem; border-bottom: 1px solid var(--cmms-border); }
 .report-tab { flex: 0 0 auto; padding: .45rem .9rem; border-radius: var(--cmms-ctl-radius) var(--cmms-ctl-radius) 0 0; color: var(--cmms-muted); font-weight: 500; white-space: nowrap; position: relative; }
 .report-tab:hover { background: var(--cmms-subtle-hover); color: var(--cmms-text); text-decoration: none; }
 .report-tab.active { color: var(--cmms-primary); font-weight: 600; }

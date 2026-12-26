@@ -1,8 +1,9 @@
 <x-layouts.quick :title="__('GeneralFault')">
     <h1 class="quick-step-title">{{ __('GeneralFault') }}</h1>
     <p class="text-muted">{{ __('GeneralFaultHint') }}</p>
-    <form method="post" action="{{ route('quick.general.store') }}" enctype="multipart/form-data">
+    <form method="post" action="{{ route('quick.general.store') }}" enctype="multipart/form-data" data-draft="cmms.draft.report.{{ auth()->id() }}.0">
         @csrf
+        @include('quick._draft-notice')
         <section class="quick-step">
             <x-form.select name="department_id" :label="__('Department')" :options="$departments" :value="$defaultDepartment" :placeholder="__('Department')" required />
             <x-form.input name="location" :label="__('FaultLocation')" required maxlength="255" placeholder="{{ __('FaultLocationHint') }}" />
@@ -27,4 +28,8 @@
         <button class="btn btn-primary quick-send w-100" type="submit">{{ __('Submit') }}</button>
         <a class="btn btn-link w-100 mt-2" href="{{ route('quick.find') }}">{{ __('Back') }}</a>
     </form>
+
+    <x-slot:scripts>
+        <x-script src="js/pages/quick-draft.js" :config="['offline' => __('OfflineReportKept')]" />
+    </x-slot:scripts>
 </x-layouts.quick>

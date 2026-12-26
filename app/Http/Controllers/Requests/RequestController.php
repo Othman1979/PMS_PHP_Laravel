@@ -34,7 +34,7 @@ class RequestController extends Controller
     {
         return view('requests.create', [
             'departments' => Department::choices()->sortBy('id'),
-            'equipment' => Equipment::query()->with('department')->inService()->orderBy('code')->get(),
+            'equipment' => Equipment::pickerRows(inServiceOnly: true),
             'selectedEquipment' => $request->integer('equipment_id') ?: null,
             'defaultDepartment' => $request->user()->department_id,
             'priorities' => Priority::choices(),
@@ -112,7 +112,7 @@ class RequestController extends Controller
         return view('requests.edit', [
             'mr' => $maintenanceRequest,
             'departments' => Department::choices($maintenanceRequest->department_id)->sortBy('id'),
-            'equipment' => Equipment::query()->with('department')->orderBy('code')->get(),
+            'equipment' => Equipment::pickerRows(),
             'statuses' => RequestStatus::cases(),
             'priorities' => Priority::choices($maintenanceRequest->priority_id),
             'faultTypes' => FaultType::choices($maintenanceRequest->fault_type_id),

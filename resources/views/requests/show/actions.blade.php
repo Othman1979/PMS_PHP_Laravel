@@ -44,7 +44,7 @@
             <form action="{{ route('requests.wait-parts', $mr) }}" method="post" class="mb-3">
                 @csrf
                 @if ($postponeReasons->isNotEmpty())
-                    <x-form.select name="postpone_reason_id" :label="__('PostponeReason')" :options="$postponeReasons" placeholder="—" :wrap="false" class="mb-2" />
+                    <x-form.select name="postpone_reason_id" :label="__('PostponeReason')" :options="$postponeReasons" placeholder="—" :wrap="false" class="mb-2" required />
                 @endif
                 <input name="note" class="form-control mb-2" maxlength="1000" placeholder="{{ __('NoteOptional') }}">
                 <button class="btn btn-outline-warning w-100">{{ __('Postpone') }}</button>
@@ -64,8 +64,15 @@
 
         @if ($status === S::Completed && $mr->isRequesterSide($user))
             <div class="alert alert-info">{{ __('CompletedAwaitingConfirmation') }}</div>
-            <x-post-button :action="route('requests.confirm', $mr)" :fields="['resolved' => 1]" class="btn btn-success btn-sm mb-2">{{ __('MarkResolved') }}</x-post-button>
-            <x-post-button :action="route('requests.confirm', $mr)" :fields="['resolved' => 0]" class="btn btn-danger btn-sm mb-2">{{ __('MarkNotResolved') }}</x-post-button>
+            <x-post-button :action="route('requests.confirm', $mr)" :fields="['resolved' => 1]" form-class="mb-2" class="btn btn-success w-100">{{ __('MarkResolved') }}</x-post-button>
+            <button type="button" class="btn btn-outline-danger w-100 mb-2" data-bs-toggle="collapse" data-bs-target="#notResolvedForm" aria-expanded="false">{{ __('MarkNotResolved') }}</button>
+            <form action="{{ route('requests.confirm', $mr) }}" method="post" class="collapse border rounded p-2 mb-2" id="notResolvedForm">
+                @csrf
+                <input type="hidden" name="resolved" value="0">
+                <label class="form-label small mb-1" for="notResolvedNote">{{ __('WhatIsStillWrong') }} <span class="text-danger">*</span></label>
+                <textarea name="note" id="notResolvedNote" rows="2" class="form-control mb-2" required maxlength="1000"></textarea>
+                <button class="btn btn-danger w-100">{{ __('SendBackToMaintenance') }}</button>
+            </form>
         @endif
 
         @if ($isCoordinator && in_array($status, [S::Completed, S::Reopened], true))

@@ -17,9 +17,13 @@
         </div>
     @endif
 
+    @if ($total > $rows->count())
+        <div class="alert alert-warning small mb-3">{{ __('ReportNewestRows', ['shown' => number_format($rows->count()), 'total' => number_format($total)]) }}</div>
+    @endif
+
     <div class="card report-card">
         <div class="report-grid-bar report-noprint">
-            <div class="report-grid-title"><strong>{{ $report->title() }}</strong> <span class="text-muted">({{ $rows->count() }})</span></div>
+            <div class="report-grid-title"><strong>{{ $report->title() }}</strong> <span class="text-muted">({{ number_format($total) }})</span></div>
             <div class="report-grid-tools">
                 <input type="search" class="form-control form-control-sm" id="reportSearch" placeholder="{{ __('QuickSearch') }}" aria-label="{{ __('QuickSearch') }}">
                 <select class="form-select form-select-sm" id="reportGroup" aria-label="{{ __('GroupBy') }}">

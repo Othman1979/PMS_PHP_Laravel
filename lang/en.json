@@ -617,7 +617,7 @@
     "BackupKeep_Hint": "A backup is written daily at 02:30 to storage/app/backups; older ones are deleted automatically.",
     "Backup": "Backup",
     "DownloadBackup": "Download a backup now",
-    "Backup_Hint": "A full SQL dump you can import with phpMyAdmin on any server. Photos and attachments live in public/uploads and are copied separately.",
+    "Backup_Hint": "A full, compressed SQL dump (.sql.gz) you can import as it is with phpMyAdmin on any server. Photos and attachments live in public/uploads and are copied separately.",
     "ScheduledBackups": "Latest scheduled backups",
     "ActivityLog": "Activity log",
     "ActivityLog_Hint": "Who logged in, who created or changed requests, equipment and users, and who downloaded backups.",
@@ -913,5 +913,15 @@
     "Activity_group_updated": "Permission group updated",
     "Activity_group_deleted": "Permission group deleted",
     "ListSeparator": ", ",
-    "ShowMore": "Show more"
+    "ShowMore": "Show more",
+    "PdfTooLong": "This report has :count rows and a PDF holds :max. Choose shorter dates or another filter, or use Excel, which has every row.",
+    "ReportNewestRows": "Showing the newest :shown of :total rows; search, groups and totals below count only these. Choose shorter dates, or use Excel for every row.",
+    "MoreRowsInExcel": "+:count more, all in the Excel file",
+    "RequestNowIs": "Done. The request is now: :status",
+    "WhatIsStillWrong": "What is still wrong?",
+    "SendBackToMaintenance": "Send back to maintenance",
+    "AssignedAt": "Assigned on",
+    "OfflineReportKept": "There is no internet connection. What you wrote is kept on this phone: press send again when you are back online.",
+    "Error_429Title": "Too many tries",
+    "Error_429Message": "Please wait a minute, then try again."
 }

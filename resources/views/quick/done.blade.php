@@ -23,4 +23,8 @@
             @endunless
         </div>
     </div>
+
+    <x-slot:scripts>
+        <script>try { localStorage.removeItem(@js('cmms.draft.report.'.auth()->id().'.'.($mr->equipment_id ?? 0))); } catch { /* storage switched off */ }</script>
+    </x-slot:scripts>
 </x-layouts.quick>

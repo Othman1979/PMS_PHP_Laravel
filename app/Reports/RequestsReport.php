@@ -13,12 +13,19 @@ use App\Models\RepairAction;
 use App\Models\RequestTechnician;
 use App\Models\User;
 use App\Support\RowLinks;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use stdClass;
 
-class RequestsReport extends Report
+class RequestsReport extends LongReport
 {
     protected array $filters = ['from', 'to', 'department_id', 'equipment_id', 'technician_id', 'fault_type_id', 'fault_cause_id', 'state'];
+
+    /** @var array<int, array{label: string, location: string|null}>|null */
+    private ?array $equipment = null;
+
+    /** @var array<int, array{name: string, lead: string, participant: string}>|null */
+    private ?array $users = null;
 
     public function columns(): array
     {
@@ -46,28 +53,31 @@ class RequestsReport extends Report
         ];
     }
 
-    public function rows(ReportFilters $filters): Collection
+    protected function records(ReportFilters $filters): QueryBuilder
     {
-        $requests = $filters->requests()->toBase()->latest()->get(['id', 'request_number', 'description', 'location', 'department_id', 'equipment_id',
+        return $filters->requests()->toBase()->latest()->latest('id')->select(['id', 'request_number', 'description', 'location', 'department_id', 'equipment_id',
             'created_by_id', 'assigned_technician_id', 'priority_id', 'fault_type_id', 'fault_cause_id', 'repair_action_id', 'postpone_reason_id',
             'status', 'created_at', 'completed_at', 'cost_labor', 'cost_parts']);
+    }
+
+    protected function present(Collection $requests): Collection
+    {
         $teams = RequestTechnician::query()->toBase()->whereIntegerInRaw('request_id', $requests->pluck('id'))->orderBy('id')
             ->get(['request_id', 'user_id', 'worked_at', 'worked_as_lead'])->groupBy('request_id');
 
         $departments = Department::remembered()->pluck('localized_name', 'id')->all();
-        $equipment = $this->lookUp(Equipment::query()->with('department'), $requests->pluck('equipment_id'),
-            fn (Equipment $e) => ['label' => $e->labelWithDepartment(), 'location' => $e->location]);
-        $userIds = $requests->pluck('created_by_id')->merge($requests->pluck('assigned_technician_id'))->merge($teams->flatten(1)->pluck('user_id'));
-        $users = $this->lookUp(User::query(), $userIds, function (User $user) {
+        $equipment = $this->equipment ??= Equipment::query()->with('department')->get(['id', 'name', 'department_id', 'location'])
+            ->mapWithKeys(fn (Equipment $e) => [$e->id => ['label' => $e->labelWithDepartment(), 'location' => $e->location]])->all();
+        $users = $this->users ??= User::query()->get()->mapWithKeys(function (User $user) {
             $specialty = $user->specialtyLabel();
             $suffix = ($specialty ? ' — '.$specialty : '').')';
 
-            return [
+            return [$user->id => [
                 'name' => $user->full_name,
                 'lead' => $user->full_name.' ('.__('LeadTechnician').$suffix,
                 'participant' => $user->full_name.' ('.__('Participant').$suffix,
-            ];
-        });
+            ]];
+        })->all();
         $priorities = Priority::remembered()->mapWithKeys(fn (Priority $p) => [$p->id => ['label' => $p->label(), 'color' => $p->color]])->all();
         $faultTypes = FaultType::remembered()->pluck('localized_name', 'id')->all();
         $faultCauses = FaultCause::remembered()->pluck('localized_name', 'id')->all();

@@ -29,6 +29,8 @@ use Illuminate\View\View;
 
 class EquipmentController extends Controller
 {
+    private const LABELS_PER_PAGE = 200;
+
     public function __construct(private FileUploadService $files, private QrCodeService $qr) {}
 
     public function index(Request $request): View
@@ -63,16 +65,19 @@ class EquipmentController extends Controller
     public function labels(Request $request): View
     {
         $ids = array_filter(array_map(intval(...), Arr::wrap($request->input('ids', $request->input('id')))));
-        $equipment = $ids !== []
-            ? Equipment::with('department')->whereKey($ids)->orderBy('code')->get()
-            : $this->matching($this->filters($request))->get();
+        $filters = $this->filters($request);
+        $equipment = ($ids !== [] ? Equipment::with('department')->whereKey($ids) : $this->matching($filters))
+            ->reorder()->orderByRaw('label_printed_at is not null')->orderBy('code')
+            ->paginate(self::LABELS_PER_PAGE)->withQueryString();
 
         $departmentOrder = Department::remembered()->pluck('id')->flip();
         $urls = $equipment->mapWithKeys(fn (Equipment $e) => [$e->id => $this->qr->quickRequestUrl($e->code)]);
 
         return view('equipment.labels', [
             'equipment' => $equipment,
-            'groups' => $equipment->groupBy(fn (Equipment $e) => (int) $e->department_id)->sortBy(fn (Collection $group, int $id) => $departmentOrder[$id] ?? PHP_INT_MAX),
+            'departments' => $equipment->hasPages() || $filters['departmentId'] ? Department::choices() : collect(),
+            'departmentId' => $filters['departmentId'],
+            'groups' => $equipment->getCollection()->groupBy(fn (Equipment $e) => (int) $e->department_id)->sortBy(fn (Collection $group, int $id) => $departmentOrder[$id] ?? PHP_INT_MAX),
             'selectAll' => $ids !== [],
             'urls' => $urls,
             'qrImages' => $urls->map(fn (string $url) => 'data:image/svg+xml;base64,'.base64_encode($this->qr->svg($url))),

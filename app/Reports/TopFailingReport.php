@@ -2,9 +2,10 @@
 
 namespace App\Reports;
 
-use App\Enums\RequestStatus;
 use App\Models\Equipment;
+use App\Support\RowLinks;
 use Illuminate\Support\Collection;
+use stdClass;
 
 class TopFailingReport extends Report
 {
@@ -28,24 +29,29 @@ class TopFailingReport extends Report
 
     public function rows(ReportFilters $filters): Collection
     {
-        $requests = $this->requests($filters)->where('is_preventive', false)->whereNotNull('equipment_id')->groupBy('equipment_id');
-        $equipment = Equipment::query()->with('department')->whereKey($requests->keys())->get()->keyBy('id');
+        $sums = $this->sums($filters->requests()->where('is_preventive', false)->whereNotNull('equipment_id'), 'equipment_id');
+        $equipment = Equipment::query()->with('department')->whereIntegerInRaw('id', $sums->pluck('equipment_id'))->get()->keyBy('id');
+        $link = RowLinks::to('equipment.show');
 
-        return $requests
-            ->map(fn (Collection $group, int $id) => [
-                'code' => $equipment[$id]->code,
-                'url' => route('equipment.show', $id),
-                'equipment' => $equipment[$id]->name,
-                'department' => $equipment[$id]->department?->localized_name ?? '-',
-                'category' => $equipment[$id]->category->label(),
-                'failures' => $group->count(),
-                'open' => $group->whereNotIn('status', RequestStatus::closedValues())->count(),
-                'last_failure' => substr($group->max('created_at'), 0, 10),
-                'downtime' => round($this->hours($group, 'completed_at')->sum(), 1),
-                'cost' => round($group->sum('cost'), 2),
-                'status' => $equipment[$id]->status->label(),
-                'status_class' => $equipment[$id]->status->badge(),
-            ])
+        return $sums
+            ->map(function (stdClass $sum) use ($equipment, $link): array {
+                $machine = $equipment[$sum->equipment_id];
+
+                return [
+                    'code' => $machine->code,
+                    'url' => $link($machine->id),
+                    'equipment' => $machine->name,
+                    'department' => $machine->department?->localized_name ?? '-',
+                    'category' => $machine->category->label(),
+                    'failures' => (int) $sum->requests,
+                    'open' => (int) $sum->still_open,
+                    'last_failure' => substr($sum->last_request, 0, 10),
+                    'downtime' => round((float) $sum->completion_hours, 1),
+                    'cost' => round((float) $sum->cost, 2),
+                    'status' => $machine->status->label(),
+                    'status_class' => $machine->status->badge(),
+                ];
+            })
             ->sortByDesc('failures')
             ->values();
     }

@@ -21,6 +21,9 @@ class AuthController extends Controller
     {
         $throttle->attempt($request, fn (array $credentials) => Auth::attempt($credentials, $request->boolean('remember')));
         $request->session()->regenerate();
+        if ($request->user()->locale === null) {
+            $request->user()->forceFill(['locale' => app()->getLocale()])->save();
+        }
         ActivityLog::record('login');
 
         return redirect()->intended(route('home'));

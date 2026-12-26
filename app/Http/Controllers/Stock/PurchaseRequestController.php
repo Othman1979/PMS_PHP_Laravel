@@ -56,7 +56,7 @@ class PurchaseRequestController extends Controller
 
     public function create(): View
     {
-        return view('purchases.create', ['parts' => SparePart::query()->orderBy('name')->get()]);
+        return view('purchases.create', ['parts' => SparePart::query()->toBase()->orderBy('name')->get(['id', 'name', 'part_number', 'unit', 'unit_cost', 'quantity'])]);
     }
 
     public function store(Request $request): RedirectResponse

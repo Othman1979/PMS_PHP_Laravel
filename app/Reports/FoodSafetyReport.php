@@ -5,6 +5,7 @@ namespace App\Reports;
 use App\Enums\RequestStatus;
 use App\Models\Equipment;
 use App\Models\PreventiveMaintenancePlan;
+use App\Support\RowLinks;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -37,6 +38,8 @@ class FoodSafetyReport extends Report
 
     public function rows(ReportFilters $filters): Collection
     {
+        $link = RowLinks::to('equipment.show');
+
         return Equipment::query()
             ->foodSafetyRelevant()
             ->with(['department', 'pmPlans' => fn ($q) => $q->where('is_active', true)->orderBy('next_due_date')])
@@ -48,7 +51,7 @@ class FoodSafetyReport extends Report
             ->when($filters->departmentId, fn (Builder $q) => $q->where('department_id', $filters->departmentId))
             ->orderBy('code')
             ->get()
-            ->map(function (Equipment $e) {
+            ->map(function (Equipment $e) use ($link) {
                 $plan = $e->pmPlans->first();
                 $calibration = $e->calibrationStatus();
                 $classification = array_filter([
@@ -59,7 +62,7 @@ class FoodSafetyReport extends Report
 
                 return [
                     'code' => $e->code,
-                    'url' => route('equipment.show', $e),
+                    'url' => $link($e->id),
                     'name' => $e->name,
                     'department' => $e->department?->localized_name ?? '-',
                     'classification' => implode(' + ', $classification),

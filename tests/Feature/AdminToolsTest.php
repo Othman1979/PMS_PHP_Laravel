@@ -48,7 +48,7 @@ class AdminToolsTest extends TestCase
         $response = $this->actingAs($this->user('admin'))->post('/settings/backup');
 
         $response->assertOk()->assertDownload();
-        $sql = $response->streamedContent();
+        $sql = gzdecode($response->streamedContent());
         $users = DB::connection()->getQueryGrammar()->wrapTable('users');
         $equipment = DB::connection()->getQueryGrammar()->wrapTable('equipment');
         $this->assertStringContainsString("DROP TABLE IF EXISTS {$users};", $sql);

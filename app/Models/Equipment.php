@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
+use stdClass;
 
 #[Fillable([
     'code', 'name', 'category', 'department_id', 'location', 'manufacturer', 'model', 'serial_number',
@@ -58,6 +60,16 @@ class Equipment extends Model
             'next_calibration_date' => 'date',
             'commissioned_at' => 'datetime',
         ];
+    }
+
+    /** @return Collection<int, stdClass> every machine for a picker, as plain rows: thousands of models take too long */
+    public static function pickerRows(bool $inServiceOnly = false): Collection
+    {
+        $departments = Department::remembered()->pluck('localized_name', 'id');
+
+        return self::query()->when($inServiceOnly, fn (Builder $query) => $query->inService())->orderBy('code')
+            ->toBase()->get(['id', 'code', 'name', 'department_id'])
+            ->each(fn (stdClass $row) => $row->label = $row->name.(isset($departments[$row->department_id]) ? ' · '.$departments[$row->department_id] : ''));
     }
 
     public function labelWithDepartment(): string

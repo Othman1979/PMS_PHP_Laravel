@@ -16,7 +16,24 @@
 <body>
     <div class="toolbar">
         <button class="btn btn-warning fw-bold" id="printBtn" type="button">{{ __('Print') }} (<span id="selCount">0</span> {{ __('LabelsCount') }})</button>
-        @if ($groups->count() > 1)
+        @if ($equipment->hasPages() || $departmentId)
+            <span>
+                <label for="deptPage">{{ __('Department') }}</label>
+                <select id="deptPage" class="form-select form-select-sm">
+                    <option value="{{ request()->fullUrlWithQuery(['department_id' => null, 'page' => null]) }}">{{ __('AllDepartments') }}</option>
+                    @foreach ($departments as $department)
+                        <option value="{{ request()->fullUrlWithQuery(['department_id' => $department->id, 'page' => null]) }}" @selected($department->id === $departmentId)>{{ $department->localized_name }}</option>
+                    @endforeach
+                </select>
+            </span>
+            @if ($equipment->hasPages())
+                <span class="btn-group btn-group-sm">
+                    @if ($equipment->previousPageUrl())<a class="btn btn-outline-light" href="{{ $equipment->previousPageUrl() }}">{{ __('Prev') }}</a>@endif
+                    <span class="btn btn-outline-light disabled" dir="ltr">{{ $equipment->firstItem() }}–{{ $equipment->lastItem() }} / {{ number_format($equipment->total()) }}</span>
+                    @if ($equipment->hasMorePages())<a class="btn btn-outline-light" href="{{ $equipment->nextPageUrl() }}">{{ __('Next') }}</a>@endif
+                </span>
+            @endif
+        @elseif ($groups->count() > 1)
             <span>
                 <label for="deptFilter">{{ __('Department') }}</label>
                 <select id="deptFilter" class="form-select form-select-sm">
@@ -84,6 +101,7 @@
     @endforeach
     <x-script src="js/pages/equipment-labels.js" :config="[
         'printedUrl' => route('equipment.labels.printed'),
+        'nextUrl' => $equipment->hasPages() ? $equipment->url(1) : null,
         'hints' => ['a4' => __('QrHint'), 'roll' => __('LabelPrinterHint')],
         'printedOn' => __('LabelPrintedOn', ['date' => '__DATE__']),
         'confirmPrinted' => __('LabelsConfirmPrinted'),

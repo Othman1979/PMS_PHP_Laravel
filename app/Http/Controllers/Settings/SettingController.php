@@ -78,7 +78,7 @@ class SettingController extends Controller
             foreach ($backup->stream() as $chunk) {
                 echo $chunk;
             }
-        }, $name, ['Content-Type' => 'application/sql; charset=utf-8']);
+        }, $name, ['Content-Type' => 'application/gzip']);
     }
 
     public function resetData(Request $request, DataReset $reset): RedirectResponse

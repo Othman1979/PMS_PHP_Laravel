@@ -202,15 +202,15 @@ class RequestWorkflow
         $this->transition($request, RequestStatus::Reopened, $by, $note);
     }
 
-    public function confirm(MaintenanceRequest $request, User $by, bool $resolved): void
+    public function confirm(MaintenanceRequest $request, User $by, bool $resolved, ?string $note = null): void
     {
         if (! $resolved) {
-            $this->reopen($request, $by, confirmation: DepartmentConfirmation::NotResolved);
+            $this->reopen($request, $by, $note, DepartmentConfirmation::NotResolved);
 
             return;
         }
         $request->department_confirmation = DepartmentConfirmation::Resolved;
-        $this->transition($request, RequestStatus::Closed, $by);
+        $this->transition($request, RequestStatus::Closed, $by, $note);
     }
 
     /**

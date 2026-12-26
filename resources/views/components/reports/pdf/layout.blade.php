@@ -20,6 +20,11 @@
     table.grid td.num { text-align: {{ $rtl ? 'left' : 'right' }}; direction: ltr; white-space: nowrap; }
     table.grid tr.total td { background: #f5f4f0; font-weight: bold; border-top: 2px solid #868686; }
     .badge { display: inline-block; padding: 1px 6px; border-radius: 8px; font-size: 7.5pt; color: #fff; background: #5a6270; white-space: nowrap; }
+    table.grid td.center { text-align: center; white-space: nowrap; }
+    table.dense th { font-size: 6.5pt; padding: 3px 2px; }
+    table.dense td { font-size: 6.5pt; padding: 2px 3px; }
+    table.dense .badge { font-size: 6pt; padding: 1px 3px; }
+    .latin { font-family: dejavusans; }
     .empty { text-align: center; color: #5a6270; padding: 12px; }
     h2 { font-size: 11pt; margin: 10px 0 4px; color: #141a24; }
     table.cards { width: 100%; border-collapse: separate; border-spacing: 4px; margin-bottom: 8px; }
@@ -42,9 +47,9 @@
 </table>
 <h1>{{ $report->title() }}</h1>
 <p class="meta">
-    <span>{{ __('GeneratedAt') }}: {{ now()->format('Y-m-d H:i') }}</span>
+    <span>{{ __('GeneratedAt') }}: <bdi>{{ now()->format('Y-m-d H:i') }}</bdi></span>
     @foreach ($filters->describe() as $label => $value)
-        <span>{{ $label }}: {{ $value }}</span>
+        <span>{{ $label }}: <bdi>{{ $value }}</bdi></span>
     @endforeach
 </p>
 {{ $slot }}

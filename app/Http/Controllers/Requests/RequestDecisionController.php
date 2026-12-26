@@ -89,9 +89,10 @@ class RequestDecisionController extends Controller
     public function confirm(Request $request, MaintenanceRequest $maintenanceRequest): RedirectResponse
     {
         abort_unless($maintenanceRequest->isRequesterSide($request->user()), 403);
+        $note = $request->validate(['note' => ['nullable', 'string', 'max:1000']])['note'] ?? null;
         $open = $maintenanceRequest->status === RequestStatus::Completed;
         if ($open) {
-            $this->workflow->confirm($maintenanceRequest, $request->user(), $request->boolean('resolved'));
+            $this->workflow->confirm($maintenanceRequest, $request->user(), $request->boolean('resolved'), $note);
         }
 
         return $this->toRequest($maintenanceRequest, $open);

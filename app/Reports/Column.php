@@ -89,6 +89,6 @@ final readonly class Column
             'urlKey' => $this->urlKey,
             'colorKey' => $this->colorKey,
             'width' => $this->width,
-        ], fn (mixed $v) => $v !== null && $v !== false);
+        ], fn (mixed $value) => $value !== null);
     }
 }

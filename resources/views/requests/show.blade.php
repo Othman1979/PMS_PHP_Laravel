@@ -9,7 +9,9 @@
     $canComplete = $isLead && in_array($status, [S::InProgress, S::WaitingParts], true);
     $draftKey = 'cmms.draft.complete.'.$mr->id;
     $specialtyName = fn ($technician) => $technician->full_name.($technician->specialtyLabel() ? ' — '.$technician->specialtyLabel() : '');
-    $fmt = fn ($date) => $date?->format('Y-m-d H:i');
+    $isolated = fn (string $text) => new \Illuminate\Support\HtmlString('<bdi dir="ltr" class="text-nowrap">'.e($text).'</bdi>');
+    $fmt = fn ($date) => $date === null ? '' : $isolated($date->format('Y-m-d H:i'));
+    $withDate = fn (string $sentence, $date) => new \Illuminate\Support\HtmlString(str_replace('{0}', $isolated($date?->format('Y-m-d') ?? '-'), e(__($sentence))));
     $elapsed = fn ($date) => str_replace('{0}', $date->diffForHumans(now(), ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE]), __('ElapsedSince'));
     $liveChannel = match (true) {
         $user->canWatchAllRequests() => 'staff',
@@ -50,19 +52,21 @@
     </x-page-header>
 
     @if ($mr->equipment?->isCalibrationExpired())
-        <div class="alert alert-danger"><strong>{{ __('Calibration_Expired') }}:</strong> {{ str_replace('{0}', $mr->equipment->next_calibration_date->format('Y-m-d'), __('CalibrationExpiredNotice')) }}</div>
+        <div class="alert alert-danger"><strong>{{ __('Calibration_Expired') }}:</strong> {{ $withDate('CalibrationExpiredNotice', $mr->equipment->next_calibration_date) }}</div>
     @endif
     @if ($mr->followUps->isNotEmpty())
         <div class="alert alert-warning">
-            {{ $mr->permanent_repair_due ? str_replace('{0}', $mr->permanent_repair_due->format('Y-m-d'), __('TemporaryRepairNote')) : __('TemporaryRepair') }}
+            {{ $mr->permanent_repair_due ? $withDate('TemporaryRepairNote', $mr->permanent_repair_due) : __('TemporaryRepair') }}
             @foreach ($mr->followUps as $f)
                 — <a href="{{ route('requests.show', $f) }}">{{ $f->request_number }}</a> {{ $f->status->toBadge() }}
             @endforeach
         </div>
     @endif
     @if ($mr->is_under_warranty || $mr->equipment?->isUnderWarranty())
-        <div class="alert alert-warning">{{ str_replace('{0}', $mr->equipment?->warranty_end?->format('Y-m-d') ?? '-', __('AutoWarrantyNotice')) }}</div>
+        <div class="alert alert-warning">{{ $withDate('AutoWarrantyNotice', $mr->equipment?->warranty_end) }}</div>
     @endif
+
+    @include('requests.show.phone-summary')
 
     <div class="row g-4">
         <div class="col-lg-7">
