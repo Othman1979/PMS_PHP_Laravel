@@ -2,6 +2,7 @@
 
 namespace App\Reports\Export;
 
+use App\Reports\Column;
 use App\Reports\Report;
 use App\Reports\ReportFilters;
 use App\Reports\SummaryReport;
@@ -14,6 +15,13 @@ use Mpdf\Mpdf;
 
 class PdfExporter
 {
+    private const LETTERS = '\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{08A0}-\x{08FF}\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFF}';
+
+    private const ARABIC = '/['.self::LETTERS.']/u';
+
+    /** A stretch of text without Arabic letters, which the Arabic font cannot draw. */
+    private const LATIN = '/[^\s>'.self::LETTERS.'][^'.self::LETTERS.']*/u';
+
     public function response(Report $report, ReportFilters $filters): Response
     {
         $rtl = app()->getLocale() === 'ar';
@@ -22,13 +30,14 @@ class PdfExporter
             $view = view('reports.pdf.summary', $shared + $report->build($filters));
         } else {
             $rows = $report->rows($filters);
-            $view = view('reports.pdf.grid', $shared + ['columns' => $report->columns(), 'rows' => $rows, 'totals' => $report->totals($rows)]);
+            $view = view('reports.pdf.grid', $shared + ['columns' => array_values(array_filter($report->columns(), fn (Column $column) => $column->visible)), 'rows' => $rows, 'totals' => $report->totals($rows)]);
         }
 
         $pdf = $this->document($rtl);
         $pdf->SetTitle($report->title());
-        $pdf->SetHTMLFooter('<div style="text-align:center;font-size:8pt;color:#616161">'.e(Branding::name()).' — '.__('Page').' {PAGENO} / {nbpg}</div>');
-        $html = $view->render();
+        $pdf->SetHTMLFooter($this->withLatinFont('<div style="text-align:center;font-size:8pt;color:#616161">'.e(Branding::name()).' — '.__('Page').' {PAGENO} / {nbpg}</div>'));
+        [$head, $body] = explode('<body>', $view->render(), 2);
+        $html = $head.'<body>'.$this->withLatinFont($body);
         $this->allowLongHtml($html);
         $pdf->WriteHTML($html);
 
@@ -38,7 +47,20 @@ class PdfExporter
         ]);
     }
 
-    /** Long reports: mPDF needs about 80 ms and 0.3 MB per row, and refuses HTML longer than the backtrack limit. */
+    /**
+     * mPDF can look for a font per letter itself (useSubstitutions), but then every row takes longer than the one before.
+     * A cell without any Arabic gets the other font as a whole, which is quicker than a span.
+     */
+    private function withLatinFont(string $html): string
+    {
+        $html = preg_replace_callback('/<td class="(num)?">([^<>]+)(?=<\/td>)/', fn (array $cell) => preg_match(self::ARABIC, $cell[2]) === 1
+            ? $cell[0]
+            : '<td class="latin '.$cell[1].'">'.$cell[2], $html);
+
+        return preg_replace_callback('/(?<!class="latin "|class="latin num")>[^<>]+(?=<)/', fn (array $text) => preg_replace(self::LATIN, '<span class="latin">$0</span>', $text[0]), $html);
+    }
+
+    /** Long reports: mPDF needs about 20 ms and 0.3 MB per row, and refuses HTML longer than the backtrack limit. */
     private function allowLongHtml(string $html): void
     {
         ini_set('pcre.backtrack_limit', (string) max((int) ini_get('pcre.backtrack_limit'), strlen($html) * 2));
@@ -66,8 +88,8 @@ class PdfExporter
                 'notokufi' => ['R' => 'NotoKufiArabic-Regular.ttf', 'B' => 'NotoKufiArabic-Bold.ttf', 'useOTL' => 0xFF, 'useKashida' => 75],
             ],
             'default_font' => 'notokufi',
-            'backupSubsFont' => ['dejavusans'],
-            'useSubstitutions' => true,
+            'useSubstitutions' => false,
+            'packTableData' => true,
             'default_font_size' => 9,
             'margin_left' => 10,
             'margin_right' => 10,

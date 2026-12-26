@@ -6,7 +6,7 @@
             <form method="post" action="{{ $isEdit ? route('pm.update', $plan) : route('pm.store') }}">
                 @csrf
                 @if ($isEdit) @method('PUT') @endif
-                <x-form.select name="equipment_id" :label="__('Equipment')" :value="$plan->equipment_id" :options="$equipment" :text="fn ($e) => $e->code.' - '.$e->name" required />
+                <x-form.select name="equipment_id" :label="__('Equipment')" :value="$plan->equipment_id" :options="$equipment" required />
                 <x-form.select name="strategy" :label="__('Strategy')" :value="$plan->strategy" :options="\App\Enums\PmStrategy::cases()" />
                 <x-form.input name="task_description_en" :label="__('TaskDescriptionEn')" :value="$plan->task_description_en" dir="ltr" required maxlength="500" />
                 <x-form.input name="task_description_ar" :label="__('TaskDescriptionAr')" :value="$plan->task_description_ar" dir="rtl" required maxlength="500" />

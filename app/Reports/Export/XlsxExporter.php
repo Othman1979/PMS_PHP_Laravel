@@ -8,116 +8,65 @@ use App\Reports\ReportFilters;
 use App\Reports\SummaryReport;
 use App\Support\Branding;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
-use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
-use PhpOffice\PhpSpreadsheet\Cell\DataType;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class XlsxExporter
 {
     public const CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-    private const FORMATS = ['money' => '#,##0.00', 'percent' => '0.0"%"', 'hours' => '0.0', 'int' => '#,##0'];
+    private const STYLES = ['money', 'percent', 'hours', 'int'];
 
-    public function response(Report $report, ReportFilters $filters): StreamedResponse
+    public function response(Report $report, ReportFilters $filters): BinaryFileResponse
     {
-        $spreadsheet = new Spreadsheet;
-        $spreadsheet->getProperties()->setTitle($report->title())->setCreator(Branding::name());
-        $sheet = $spreadsheet->getActiveSheet();
+        $writer = new XlsxWriter(storage_path('app/exports'), app()->getLocale() === 'ar');
 
         if ($report instanceof SummaryReport) {
             ['cards' => $cards, 'sections' => $sections] = $report->build($filters);
-            $this->fill($sheet, $report->title(), $filters, $report->columns(), collect($cards), []);
+            $this->sheet($writer, $report, $report->title(), $filters, $report->columns(), [collect($cards)]);
             foreach ($sections as ['title' => $title, 'columns' => $columns, 'rows' => $rows]) {
-                $this->fill($spreadsheet->createSheet(), $title, $filters, $columns, $rows, $report->totals($rows, $columns));
+                $this->sheet($writer, $report, $title, $filters, $columns, [$rows]);
             }
         } else {
-            $rows = $report->rows($filters);
-            $this->fill($sheet, $report->title(), $filters, $report->columns(), $rows, $report->totals($rows));
+            $this->sheet($writer, $report, $report->title(), $filters, $report->columns(), $report->portions($filters));
         }
 
-        return response()->streamDownload(fn () => (new Xlsx($spreadsheet))->save('php://output'), $report->fileName('xlsx'), ['Content-Type' => self::CONTENT_TYPE]);
+        return response()->download($writer->save($report->title(), Branding::name()), $report->fileName('xlsx'), ['Content-Type' => self::CONTENT_TYPE])->deleteFileAfterSend();
     }
 
     /**
      * @param  list<Column>  $columns
-     * @param  Collection<int, array<string, mixed>>  $rows
-     * @param  array<string, float|int>  $totals
+     * @param  iterable<int, Collection<int, array<string, mixed>>>  $portions
      */
-    private function fill(Worksheet $sheet, string $title, ReportFilters $filters, array $columns, Collection $rows, array $totals): void
+    private function sheet(XlsxWriter $writer, Report $report, string $title, ReportFilters $filters, array $columns, iterable $portions): void
     {
-        $last = Coordinate::stringFromColumnIndex(count($columns));
-        $sheet->setTitle(Str::limit(preg_replace('/[\\\\\/\?\*\[\]:]/', ' ', $title), 28, ''));
-        $sheet->setRightToLeft(app()->getLocale() === 'ar');
-        $sheet->setCellValue('A1', $title)->mergeCells("A1:{$last}1");
-        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+        $styles = array_map(fn (Column $column) => in_array($column->type, self::STYLES, true) ? $column->type : 'text', $columns);
+        $numeric = array_map(fn (Column $column) => $column->isNumeric(), $columns);
+        $texts = array_fill(0, count($columns), false);
+        $values = fn (array $row): array => array_map(fn (Column $column) => $row[$column->key] ?? null, $columns);
 
-        $header = 3;
+        $writer->startSheet();
+        $writer->banner($title, 'title');
         if ($described = $filters->describe()) {
-            $sheet->setCellValue('A2', implode(' · ', array_map(fn (string $label, string $value) => "{$label}: {$value}", array_keys($described), $described)));
-            $sheet->mergeCells("A2:{$last}2");
-            $sheet->getStyle('A2')->getFont()->setItalic(true)->getColor()->setARGB('FF616161');
-            $header = 4;
+            $writer->banner(implode(' · ', array_map(fn (string $label, string $value) => "{$label}: {$value}", array_keys($described), $described)), 'note');
         }
+        $writer->banner('', 'note');
+        $writer->row(array_column($columns, 'label'), array_fill(0, count($columns), 'header'), $texts);
+        $header = $writer->line();
 
-        $first = $line = $header + 1;
-        foreach ($rows as $row) {
-            $this->write($sheet, $line++, $columns, $row);
-        }
-        if ($totals !== [] && $rows->isNotEmpty()) {
-            $sheet->setCellValue("A{$line}", __('Total'));
-            $this->write($sheet, $line, $columns, $totals);
-            $sheet->getStyle("A{$line}:{$last}{$line}")->applyFromArray([
-                'font' => ['bold' => true],
-                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFF3F3F3']],
-            ]);
-            $line++;
-        }
-        $bottom = $line - 1;
-
-        $table = "A{$header}:{$last}{$bottom}";
-        $sheet->getStyle($table)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setARGB('FFD1D1D1');
-        $sheet->setAutoFilter($table)->freezePane("A{$first}");
-        foreach ($columns as $i => $column) {
-            $letter = Coordinate::stringFromColumnIndex($i + 1);
-            $sheet->setCellValue("{$letter}{$header}", $column->label);
-            $sheet->getColumnDimension($letter)->setAutoSize(true);
-            if ($column->isNumeric() && $bottom >= $first) {
-                $sheet->getStyle("{$letter}{$first}:{$letter}{$bottom}")->applyFromArray([
-                    'alignment' => ['horizontal' => Alignment::HORIZONTAL_RIGHT],
-                    'numberFormat' => ['formatCode' => self::FORMATS[$column->type]],
-                ]);
+        $totals = [];
+        foreach ($portions as $rows) {
+            foreach ($rows as $row) {
+                $writer->row($values($row), $styles, $numeric);
+            }
+            foreach ($report->totals($rows, $columns) as $key => $sum) {
+                $totals[$key] = round(($totals[$key] ?? 0) + $sum, 2);
             }
         }
-        $sheet->getStyle("A{$header}:{$last}{$header}")->applyFromArray([
-            'font' => ['bold' => true],
-            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['argb' => 'FFE5F0FB']],
-            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
-        ]);
-        if ($rows->isEmpty()) {
-            $sheet->setCellValue("A{$first}", __('NoData'));
+        if ($writer->line() === $header) {
+            $writer->row([__('NoData'), ...array_fill(1, count($columns) - 1, null)], array_fill(0, count($columns), 'text'), $texts);
+        } elseif ($totals !== []) {
+            $writer->row([$totals[$columns[0]->key] ?? __('Total'), ...array_slice($values($totals), 1)], $styles, [isset($totals[$columns[0]->key]), ...array_slice($numeric, 1)], total: true);
         }
-    }
-
-    /**
-     * @param  list<Column>  $columns
-     * @param  array<string, mixed>  $values
-     */
-    private function write(Worksheet $sheet, int $line, array $columns, array $values): void
-    {
-        foreach ($columns as $i => $column) {
-            $value = $values[$column->key] ?? '';
-            if ($value !== '') {
-                $column->isNumeric()
-                    ? $sheet->setCellValueExplicit([$i + 1, $line], (float) $value, DataType::TYPE_NUMERIC)
-                    : $sheet->setCellValueExplicit([$i + 1, $line], (string) $value, DataType::TYPE_STRING);
-            }
-        }
+        $writer->finishSheet($title, $header);
     }
 }

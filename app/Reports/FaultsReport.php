@@ -29,21 +29,21 @@ class FaultsReport extends Report
 
     public function rows(ReportFilters $filters): Collection
     {
-        $requests = $this->requests($filters)->where('is_preventive', false);
+        $sums = $this->sums($filters->requests()->where('is_preventive', false), 'fault_type_id', 'fault_cause_id');
+        $total = $sums->sum('requests');
         $types = FaultType::remembered()->pluck('localized_name', 'id');
         $causes = FaultCause::remembered()->pluck('localized_name', 'id');
 
-        return $requests
-            ->groupBy(fn (stdClass $r) => $r->fault_type_id.'|'.$r->fault_cause_id)
-            ->map(fn (Collection $group) => [
-                'fault_type' => $types->get($group[0]->fault_type_id, __('NotSpecified')),
-                'fault_cause' => $causes->get($group[0]->fault_cause_id, __('NotSpecified')),
-                'requests' => $group->count(),
-                'completed' => $group->whereNotNull('completed_at')->count(),
-                'equipment_count' => $group->pluck('equipment_id')->filter()->unique()->count(),
-                'avg_completion' => $this->avgHours($group, 'completed_at'),
-                'cost' => round($group->sum('cost'), 2),
-                'share' => round($group->count() / $requests->count() * 100, 1),
+        return $sums
+            ->map(fn (stdClass $sum) => [
+                'fault_type' => $types->get($sum->fault_type_id, __('NotSpecified')),
+                'fault_cause' => $causes->get($sum->fault_cause_id, __('NotSpecified')),
+                'requests' => (int) $sum->requests,
+                'completed' => (int) $sum->completed,
+                'equipment_count' => (int) $sum->machines,
+                'avg_completion' => $this->average($sum->completion_hours, $sum->completed),
+                'cost' => round((float) $sum->cost, 2),
+                'share' => round($sum->requests / $total * 100, 1),
             ])
             ->sortByDesc('requests')
             ->values();

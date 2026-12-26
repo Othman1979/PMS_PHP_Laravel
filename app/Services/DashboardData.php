@@ -32,11 +32,14 @@ class DashboardData
         $list = fn (string $widget, Closure $load): Collection => in_array($widget, $widgets, true) ? $load() : collect();
         $charts = array_filter($widgets, fn (string $widget) => str_starts_with($widget, 'chart_'));
 
+        $stats = $this->counters();
+
         return [
-            'stats' => $this->counters(),
+            'stats' => $stats,
+            'openCardsTotal' => $stats['byStatus']->except(RequestStatus::closedValues())->sum(),
             'openCards' => $list('today_cards', fn () => $this->requests()->with([...self::ROW_RELATIONS, 'createdBy'])
                 ->whereNotIn('status', RequestStatus::closedValues())
-                ->orderByRaw(Priority::rankSql().' desc')->latest()->latest('id')->take(60)->get()),
+                ->orderByRaw(Priority::rankSql().' desc')->latest()->latest('id')->take(12)->get()),
             'recent' => $list('recent', fn () => $this->requests()->with(self::ROW_RELATIONS)->latest()->latest('id')->take(8)->get()),
             'critical' => $list('critical', fn () => $this->requests()
                 ->whereHas('priority', fn (Builder $priority) => $priority->where('is_critical', true))
@@ -56,10 +59,8 @@ class DashboardData
     /** @return array<string, int|Collection<string, int>> */
     public function counters(): array
     {
-        $rows = $this->requests()->toBase()->groupBy('status')
-            ->selectRaw('status, count(*) as total, sum(case when created_at >= ? then 1 else 0 end) as created_today, sum(case when completed_at >= ? then 1 else 0 end) as completed_today', [today(), today()])
-            ->get()->keyBy('status');
-        $byStatus = collect(RequestStatus::cases())->mapWithKeys(fn (RequestStatus $status) => [$status->value => (int) ($rows[$status->value]->total ?? 0)]);
+        $totals = $this->requests()->toBase()->groupBy('status')->selectRaw('status, count(*) as total')->pluck('total', 'status');
+        $byStatus = collect(RequestStatus::cases())->mapWithKeys(fn (RequestStatus $status) => [$status->value => (int) ($totals[$status->value] ?? 0)]);
         $equipment = Equipment::query()->inBranch($this->branchId)->toBase()
             ->selectRaw('count(*) as total, sum(case when status = ? then 1 else 0 end) as down', [EquipmentStatus::Down->value])->first();
 
@@ -67,8 +68,8 @@ class DashboardData
             'open' => $byStatus->except([RequestStatus::InProgress->value, RequestStatus::WaitingParts->value, ...RequestStatus::closedValues()])->sum(),
             'inProgress' => $byStatus[RequestStatus::InProgress->value],
             'waitingParts' => $byStatus[RequestStatus::WaitingParts->value],
-            'requestsToday' => (int) $rows->sum('created_today'),
-            'completedToday' => (int) $rows->sum('completed_today'),
+            'requestsToday' => $this->requests()->where('created_at', '>=', today())->count(),
+            'completedToday' => $this->requests()->where('completed_at', '>=', today())->count(),
             'totalEquipment' => (int) $equipment->total,
             'downEquipment' => (int) $equipment->down,
             'byStatus' => $byStatus,
@@ -111,7 +112,7 @@ class DashboardData
         $calibration = Equipment::query()->inBranch($this->branchId)->inService()->measuringDevices()->get()->countBy(fn (Equipment $device) => $device->calibrationStatus()->value);
 
         return [
-            'openFaults' => $requests()->where('food_safety_impact', true)->whereNotIn('status', RequestStatus::closedValues())->count(),
+            'openFaults' => $requests()->foodSafetyPending()->count(),
             'awaitingRelease' => $requests()->where('status', RequestStatus::Completed)->whereNull('released_at')
                 ->whereHas('equipment', fn (Builder $equipment) => $equipment->where('food_contact', true))->count(),
             'calibrationExpired' => $calibration->get(CalibrationStatus::Expired->value, 0),

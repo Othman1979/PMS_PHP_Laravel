@@ -2,11 +2,10 @@
 
 namespace App\Reports;
 
+use App\Enums\RequestStatus;
 use App\Models\MaintenanceRequest;
 use Carbon\CarbonImmutable;
-use Closure;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -26,6 +25,18 @@ abstract class Report
 
     /** @return Collection<int, array<string, mixed>> */
     abstract public function rows(ReportFilters $filters): Collection;
+
+    /** How many rows the report has, when the screen shows only the first of them. */
+    public function count(ReportFilters $filters, Collection $shown): int
+    {
+        return $shown->count();
+    }
+
+    /** @return iterable<int, Collection<int, array<string, mixed>>> every row, in portions */
+    public function portions(ReportFilters $filters): iterable
+    {
+        yield $this->rows($filters);
+    }
 
     public function key(): string
     {
@@ -77,61 +88,31 @@ abstract class Report
     }
 
     /**
-     * The matching requests as plain rows: building thousands of models, dates above all, takes seconds.
-     *
-     * @return Collection<int, stdClass>
-     */
-    protected function requests(ReportFilters $filters): Collection
-    {
-        return $filters->requests()->toBase()->get(['id', 'status', 'priority_id', 'department_id', 'equipment_id', 'fault_type_id', 'fault_cause_id',
-            'assigned_technician_id', 'is_preventive', 'created_at', 'started_at', 'completed_at', DB::raw('cost_labor + cost_parts as cost')]);
-    }
-
-    /**
-     * id => value of the records that occur in the rows, so each is worked out once and not once per row.
-     *
-     * @param  Builder<covariant Model>  $records
-     * @param  Collection<int, int|null>  $ids
-     * @param  Closure(Model): mixed  $value
-     * @return array<int, mixed>
-     */
-    protected function lookUp(Builder $records, Collection $ids, Closure $value): array
-    {
-        return $records->whereKey($ids->filter()->unique()->values()->all())->get()
-            ->mapWithKeys(fn (Model $record) => [$record->getKey() => $value($record)])
-            ->all();
-    }
-
-    /**
-     * Counts and costs per group, computed by the database, in the order the groups first appear.
+     * Counts, hours and costs per group, computed by the database, in the order the groups first appear.
      *
      * @param  Builder<MaintenanceRequest>  $requests
      * @return Collection<int, stdClass>
      */
     protected function sums(Builder $requests, string ...$groupBy): Collection
     {
-        return $requests->toBase()->select($groupBy)->selectRaw('count(*) as requests, count(completed_at) as completed, sum(is_preventive) as preventive,
-            sum(cost_labor) as cost_labor, sum(cost_parts) as cost_parts, sum(cost_labor + cost_parts) as cost, max(created_at) as last_request')
+        return $requests->toBase()->select($groupBy)->selectRaw('count(*) as requests, count(started_at) as started, count(completed_at) as completed,
+            sum(is_preventive) as preventive, sum(case when status in (?, ?, ?) then 0 else 1 end) as still_open, count(distinct equipment_id) as machines,
+            sum('.$this->hours('started_at').') as response_hours, sum('.$this->hours('completed_at').') as completion_hours,
+            sum(cost_labor) as cost_labor, sum(cost_parts) as cost_parts, sum(cost_labor + cost_parts) as cost, max(created_at) as last_request', RequestStatus::closedValues())
             ->groupBy($groupBy)->orderByRaw('min(id)')->get();
     }
 
-    /**
-     * Hours from creation to the given moment, for the requests that reached it.
-     *
-     * @param  Collection<int, stdClass>  $requests
-     * @return Collection<int, float>
-     */
-    protected function hours(Collection $requests, string $until): Collection
+    /** SQL for the hours from creation to the given moment; null for a request that has not reached it. */
+    protected function hours(string $until): string
     {
-        return $requests->whereNotNull($until)->map(fn (stdClass $r) => (strtotime($r->{$until}) - strtotime($r->created_at)) / 3600);
+        return DB::getDriverName() === 'sqlite'
+            ? "(julianday({$until}) - julianday(created_at)) * 24"
+            : "timestampdiff(second, created_at, {$until}) / 3600e0";
     }
 
-    /** @param  Collection<int, stdClass>  $requests */
-    protected function avgHours(Collection $requests, string $until): ?float
+    protected function average(mixed $sum, mixed $count): ?float
     {
-        $hours = $this->hours($requests, $until);
-
-        return $hours->isEmpty() ? null : round($hours->avg(), 1);
+        return $count > 0 ? round($sum / $count, 1) : null;
     }
 
     private function name(): string

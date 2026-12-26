@@ -35,6 +35,14 @@ class GroupPermissionsTest extends TestCase
         return MaintenanceRequest::latest('id')->firstOrFail();
     }
 
+    public function test_machine_pages_with_prices_need_the_equipment_permission(): void
+    {
+        foreach (['employee' => 403, 'tech1' => 403, 'kitchen' => 200, 'coord' => 200] as $username => $status) {
+            $this->actingAs($this->user($username))->get('/equipment/1')->assertStatus($status);
+            $this->get('/equipment/1/qr.svg')->assertStatus($status);
+        }
+    }
+
     public function test_changing_group_permissions_takes_effect_and_built_in_groups_cannot_be_deleted(): void
     {
         $admin = $this->user('admin');

@@ -6,7 +6,7 @@
         </div>
     @endif
 @endforeach
-@if ($errors->any())
+@if ($errors->any() && ! request()->routeIs('login'))
     <div class="alert alert-danger">
         <ul class="mb-0 ps-3">
             @foreach ($errors->all() as $error)

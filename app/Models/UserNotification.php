@@ -5,11 +5,22 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 
 #[Fillable(['user_id', 'title', 'body', 'url', 'tag', 'read_at'])]
 class UserNotification extends Model
 {
+    use MassPrunable;
+
+    private const KEEP_DAYS = 90;
+
+    /** The bell shows the newest ones only; the requests keep their own history. */
+    public function prunable(): Builder
+    {
+        return self::query()->where('created_at', '<', now()->subDays(self::KEEP_DAYS));
+    }
+
     protected function casts(): array
     {
         return ['read_at' => 'datetime'];

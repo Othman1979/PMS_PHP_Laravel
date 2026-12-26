@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Reports\Column;
 use App\Reports\Export\PdfExporter;
 use App\Reports\Export\XlsxExporter;
+use App\Reports\LongReport;
 use App\Reports\ReportFilters;
 use App\Reports\ReportRegistry;
 use App\Reports\SummaryReport;
@@ -39,9 +40,12 @@ class ReportController extends Controller
             return view('reports.summary', $data + $report->build($filters));
         }
 
+        $rows = $report->rows($filters);
+
         return view('reports.show', $data + [
             'columns' => array_map(fn (Column $column) => $column->toArray(), $report->columns()),
-            'rows' => $report->rows($filters),
+            'rows' => $rows,
+            'total' => $report->count($filters, $rows),
         ]);
     }
 
@@ -49,6 +53,10 @@ class ReportController extends Controller
     {
         $report = ReportRegistry::resolve($report);
         $filters = ReportFilters::fromRequest($request, $report->filterKeys(), $report->defaultFrom());
+        if ($format === 'pdf' && $report instanceof LongReport && ($count = $report->size($filters)) > LongReport::PDF_ROWS) {
+            return redirect()->route('reports.show', ['report' => $report->key()] + $filters->toQuery())
+                ->with('err', __('PdfTooLong', ['count' => number_format($count), 'max' => number_format(LongReport::PDF_ROWS)]));
+        }
 
         return app($format === 'pdf' ? PdfExporter::class : XlsxExporter::class)->response($report, $filters);
     }
@@ -57,7 +65,7 @@ class ReportController extends Controller
     private function lookups(ReportFilters $filters): array
     {
         return [
-            'equipmentList' => $filters->has('equipment_id') ? $this->equipmentOptions() : [],
+            'equipmentList' => $filters->has('equipment_id') ? Equipment::pickerRows()->mapWithKeys(fn (stdClass $e) => [$e->id => $e->code.' — '.$e->label])->all() : [],
             'branches' => $filters->has('branch_id') ? Branch::choices() : collect(),
             'departments' => $filters->has('department_id') ? Department::choices() : collect(),
             'technicians' => $filters->has('technician_id') ? User::query()->assignable()->orderBy('full_name')->pluck('full_name', 'id') : [],
@@ -66,15 +74,5 @@ class ReportController extends Controller
             'spareParts' => $filters->has('spare_part_id') ? SparePart::query()->orderBy('name')->pluck('name', 'id') : [],
             'movementTypes' => $filters->has('movement_type') ? StockMovementType::cases() : [],
         ];
-    }
-
-    /** @return array<int, string> id => text of all equipment, from plain rows: every report shows this list */
-    private function equipmentOptions(): array
-    {
-        $departments = Department::remembered()->pluck('localized_name', 'id');
-
-        return Equipment::query()->toBase()->orderBy('code')->get(['id', 'code', 'name', 'department_id'])
-            ->mapWithKeys(fn (stdClass $e) => [$e->id => $e->code.' — '.$e->name.' · '.$departments[$e->department_id]])
-            ->all();
     }
 }

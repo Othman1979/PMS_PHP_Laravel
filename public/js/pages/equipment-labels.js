@@ -84,6 +84,7 @@
         shownLabels().forEach(label => { box(label).checked = mode === 'all' || (mode === 'unprinted' && label.dataset.printed !== '1'); });
         refresh();
     }));
+    byId('deptPage')?.addEventListener('change', e => { location.href = e.target.value; });
     byId('deptFilter')?.addEventListener('change', e => {
         departments.forEach(({ section }) => { section.hidden = e.target.value !== '' && section.dataset.dept !== e.target.value; });
         refresh();
@@ -97,6 +98,11 @@
         });
         if (!response.ok) throw new Error(response.statusText);
         const { ids, date } = await response.json();
+        /* A long list starts with the labels not printed yet, so its first page now holds the next ones. */
+        if (config.nextUrl) {
+            location.href = config.nextUrl;
+            return;
+        }
         labels.filter(label => ids.includes(Number(label.dataset.id))).forEach(label => {
             const badge = label.querySelector('.printed');
             label.dataset.printed = '1';

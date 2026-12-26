@@ -14,11 +14,21 @@ class DatabaseBackup
 
     public function fileName(): string
     {
-        return 'cmms-backup-'.now()->format('Ymd-Hi').'.sql';
+        return 'cmms-backup-'.now()->format('Ymd-Hi').'.sql.gz';
+    }
+
+    /** @return Generator<int, string> the dump, compressed as it is read: years of data shrink to about a tenth */
+    public function stream(): Generator
+    {
+        $gzip = deflate_init(ZLIB_ENCODING_GZIP);
+        foreach ($this->sql() as $part) {
+            yield deflate_add($gzip, $part, ZLIB_NO_FLUSH);
+        }
+        yield deflate_add($gzip, '', ZLIB_FINISH);
     }
 
     /** @return Generator<int, string> */
-    public function stream(): Generator
+    private function sql(): Generator
     {
         $conn = DB::connection();
         $driver = $conn->getDriverName();
@@ -66,7 +76,7 @@ class DatabaseBackup
             return 0;
         }
         $files = collect(File::files($directory))
-            ->filter(fn ($f) => Str::startsWith($f->getFilename(), 'cmms-backup-') && $f->getExtension() === 'sql')
+            ->filter(fn ($f) => Str::startsWith($f->getFilename(), 'cmms-backup-') && in_array($f->getExtension(), ['gz', 'sql'], true))
             ->sortByDesc(fn ($f) => $f->getMTime())
             ->values();
         $old = $files->slice(max(0, $keep));

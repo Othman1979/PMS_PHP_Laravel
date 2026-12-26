@@ -4,6 +4,7 @@ use App\Enums\Role;
 use App\Models\MaintenanceRequest;
 use App\Models\Setting;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\Maintenance\CalibrationReminder;
 use App\Services\Maintenance\PmGenerator;
 use App\Services\RequestWorkflow;
@@ -102,6 +103,7 @@ Artisan::command('cmms:archive-requests', function () {
     $this->info("Archived {$count} request(s) finished more than {$days} days ago.");
 })->purpose('Archive completed, closed and cancelled requests older than the retention period');
 Schedule::command('cmms:archive-requests')->dailyAt('03:00')->withoutOverlapping();
+Schedule::command('model:prune', ['--model' => [UserNotification::class]])->dailyAt('03:15')->withoutOverlapping();
 
 Artisan::command('cmms:reset-data {--force : Skip the confirmation prompt}', function (DataReset $reset) {
     if (! $this->option('force') && ! $this->confirm('Delete ALL data except users and company settings? This cannot be undone.')) {

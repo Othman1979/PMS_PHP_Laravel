@@ -3,6 +3,7 @@
 namespace App\Reports;
 
 use App\Models\Equipment;
+use App\Support\RowLinks;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use stdClass;
@@ -56,8 +57,10 @@ class EquipmentCostReport extends Report
             ->when($filters->equipmentId, fn (Builder $q) => $q->whereKey($filters->equipmentId))
             ->get()->keyBy('id');
 
+        $link = RowLinks::to('equipment.show');
+
         return $sums->groupBy('equipment_id')->intersectByKeys($equipment)
-            ->map(fn (Collection $group, int $id) => $this->row($equipment[$id], $group, (float) $departmentTotals->get($equipment[$id]->department_id)))
+            ->map(fn (Collection $group, int $id) => $this->row($equipment[$id], $group, (float) $departmentTotals->get($equipment[$id]->department_id), $link($id)))
             ->sortBy([['ratio', 'desc'], ['cost', 'desc']])
             ->values();
     }
@@ -66,7 +69,7 @@ class EquipmentCostReport extends Report
      * @param  Collection<int, stdClass>  $sums  one per department that raised requests for this equipment
      * @return array<string, mixed>
      */
-    private function row(Equipment $equipment, Collection $sums, float $departmentTotal): array
+    private function row(Equipment $equipment, Collection $sums, float $departmentTotal, string $url): array
     {
         $requests = (int) $sums->sum('requests');
         $cost = round((float) $sums->sum('cost'), 2);
@@ -77,7 +80,7 @@ class EquipmentCostReport extends Report
 
         return [
             'code' => $equipment->code,
-            'url' => route('equipment.show', $equipment),
+            'url' => $url,
             'equipment' => $equipment->name,
             'department' => $equipment->department?->localized_name ?? '-',
             'category' => $equipment->category->label(),

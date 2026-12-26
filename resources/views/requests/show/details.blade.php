@@ -8,11 +8,11 @@
                 <th>{{ __('Equipment') }}</th>
                 <td>
                     @if ($mr->equipment)
-                        @if ($user->isTechnician())
-                            {{ $mr->equipment->name }}
-                        @else
+                        @can(\App\Enums\Permission::EquipmentView)
                             <a href="{{ route('equipment.show', $mr->equipment) }}">{{ $mr->equipment->name }}</a>
-                        @endif
+                        @else
+                            {{ $mr->equipment->name }}
+                        @endcan
                         {{ $mr->equipment->status->toBadge() }}
                         @include('equipment._food-safety-badges', ['equipment' => $mr->equipment])
                         @if ($mr->equipment->location)

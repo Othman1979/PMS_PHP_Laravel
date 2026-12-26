@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use stdClass;
 
 class PreventiveMaintenanceController extends Controller
 {
@@ -92,7 +93,7 @@ class PreventiveMaintenanceController extends Controller
     {
         return view('pm.form', [
             'plan' => $plan,
-            'equipment' => Equipment::query()->orderBy('code')->get(['id', 'code', 'name']),
+            'equipment' => Equipment::pickerRows()->mapWithKeys(fn (stdClass $row) => [$row->id => $row->code.' - '.$row->name]),
             'checklists' => Checklist::query()->orderBy('id')->get(),
         ]);
     }

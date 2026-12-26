@@ -8,7 +8,7 @@
                             <span class="badge bg-light text-dark border">{{ $t->changedBy?->isTechnician() ? __('Note') : __('Comments') }}</span>
                         @else
                             @if ($t->status_from)
-                                {{ $t->status_from->toBadge() }} <span>→</span>
+                                {{ $t->status_from->toBadge() }} <span>{{ app()->getLocale() === 'ar' ? '←' : '→' }}</span>
                             @endif
                             {{ $t->status_to->toBadge() }}
                         @endif

@@ -260,6 +260,16 @@ class MaintenanceRequest extends Model
         $query->open()->whereNotNull('due_at')->where('due_at', '<', now());
     }
 
+    /** Food-safety faults with something left to do: still open, or repaired and waiting to be signed back into use. */
+    #[Scope]
+    protected function foodSafetyPending(Builder $query): void
+    {
+        $query->where('food_safety_impact', true)->where(fn (Builder $pending) => $pending
+            ->whereNotIn('status', RequestStatus::closedValues())
+            ->orWhere(fn (Builder $repaired) => $repaired->where('status', RequestStatus::Completed)->whereNull('released_at')
+                ->whereHas('equipment', fn (Builder $equipment) => $equipment->where('food_contact', true))));
+    }
+
     #[Scope]
     protected function inBranch(Builder $query, ?int $branchId): void
     {

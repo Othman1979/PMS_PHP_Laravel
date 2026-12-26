@@ -1,6 +1,7 @@
 @php
     $selected = (int) old('priority_id', $defaultPriority->id);
     $selectedType = (int) old('fault_type_id');
+    $draftKey = 'cmms.draft.report.'.auth()->id().'.'.$equipment->id;
 @endphp
 <x-layouts.quick :title="$equipment->name">
     <div class="quick-equip">
@@ -38,8 +39,9 @@
         </div>
     @endif
 
-    <form method="post" action="{{ route('quick.store', $equipment->code) }}" enctype="multipart/form-data" id="quickForm">
+    <form method="post" action="{{ route('quick.store', $equipment->code) }}" enctype="multipart/form-data" id="quickForm" data-draft="{{ $draftKey }}">
         @csrf
+        @include('quick._draft-notice')
         <section class="quick-step">
             <h2 class="quick-step-title"><span class="quick-num">1</span>{{ __('Quick_Step1') }}</h2>
             <div class="quick-chips">
@@ -116,6 +118,7 @@
     </form>
 
     <x-slot:scripts>
+        <x-script src="js/pages/quick-draft.js" :config="['offline' => __('OfflineReportKept')]" />
         <script>
             (function () {
                 const text = document.getElementById('Description');

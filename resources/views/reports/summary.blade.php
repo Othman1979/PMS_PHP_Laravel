@@ -18,7 +18,7 @@
         @foreach ($cards as $card)
             <div class="col-6 col-md-4 col-xl-2">
                 <div class="card text-center h-100 {{ $card['tone'] ? 'border-'.$card['tone'] : '' }}"><div class="card-body py-3">
-                    <div class="fs-2 fw-semibold">{{ $card['value'] }}</div><div class="small text-muted">{{ $card['label'] }}</div>
+                    <div class="{{ strlen((string) $card['value']) > 9 ? 'fs-4' : 'fs-2' }} fw-semibold text-nowrap">{{ $card['value'] }}</div><div class="small text-muted">{{ $card['label'] }}</div>
                 </div></div>
             </div>
         @endforeach
@@ -37,7 +37,7 @@
                                 @endforeach
                             </tr></thead>
                             <tbody>
-                                @forelse ($section['rows'] as $row)
+                                @forelse ($section['rows']->take($shownRows) as $row)
                                     <tr>
                                         @foreach ($section['columns'] as $c)
                                             <td @class(['text-end num' => $c->isNumeric()])>{{ $c->format($row[$c->key] ?? null) }}</td>
@@ -49,6 +49,9 @@
                             </tbody>
                         </table>
                     </div>
+                    @if ($section['rows']->count() > $shownRows)
+                        <div class="card-footer small text-muted">{{ __('MoreRowsInExcel', ['count' => number_format($section['rows']->count() - $shownRows)]) }}</div>
+                    @endif
                 </div>
             </div>
         @endforeach

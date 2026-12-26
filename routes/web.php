@@ -132,8 +132,8 @@ Route::middleware('auth')->group(function () {
             Route::put('/{equipment}', 'update')->name('update');
         });
         Route::delete('/{equipment}', 'destroy')->name('destroy')->middleware('can:equipment.delete');
-        Route::get('/{equipment}/qr.svg', 'qr')->name('qr');
-        Route::get('/{equipment}', 'show')->name('show');
+        Route::get('/{equipment}/qr.svg', 'qr')->name('qr')->middleware('can:equipment.view');
+        Route::get('/{equipment}', 'show')->name('show')->middleware('can:equipment.view');
     });
 
     Route::middleware('can:reports.view')->group(function () {

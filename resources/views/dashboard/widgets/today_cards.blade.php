@@ -3,7 +3,7 @@
         <span hidden data-live-reload="user.{{ $user->id }}" data-live-self="*"></span>
     @endunless
     <div class="card-header d-flex justify-content-between">
-        <strong>{{ __('OpenRequestCards') }} ({{ $openCards->count() }})</strong>
+        <strong>{{ __('OpenRequestCards') }} ({{ number_format($openCardsTotal) }})</strong>
         <a href="{{ route('requests.index') }}">{{ __('ViewAll') }}</a>
     </div>
     <div class="card-body">

@@ -7,10 +7,11 @@ use App\Models\Department;
 use App\Models\StockMovement;
 use App\Support\RowLinks;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use stdClass;
 
-class StockReport extends Report
+class StockReport extends LongReport
 {
     protected array $filters = ['from', 'to', 'spare_part_id', 'movement_type', 'department_id', 'equipment_id'];
 
@@ -36,9 +37,9 @@ class StockReport extends Report
         ];
     }
 
-    public function rows(ReportFilters $filters): Collection
+    protected function records(ReportFilters $filters): QueryBuilder
     {
-        $movements = StockMovement::query()
+        return StockMovement::query()
             ->when($filters->from, fn (Builder $q) => $q->where('date', '>=', $filters->from->startOfDay()))
             ->when($filters->to, fn (Builder $q) => $q->where('date', '<=', $filters->to->endOfDay()))
             ->when($filters->sparePartId, fn (Builder $q) => $q->where('spare_part_id', $filters->sparePartId))
@@ -47,9 +48,11 @@ class StockReport extends Report
             ->when($filters->departmentId, fn (Builder $q) => $q->whereHas('maintenanceRequest', fn (Builder $r) => $r->where('department_id', $filters->departmentId)))
             ->when($filters->equipmentId, fn (Builder $q) => $q->whereHas('maintenanceRequest', fn (Builder $r) => $r->where('equipment_id', $filters->equipmentId)))
             ->detailed()
-            ->toBase()
-            ->get();
+            ->toBase();
+    }
 
+    protected function present(Collection $movements): Collection
+    {
         $departments = Department::remembered()->pluck('localized_name', 'id');
         $types = [];
         foreach (StockMovementType::cases() as $type) {

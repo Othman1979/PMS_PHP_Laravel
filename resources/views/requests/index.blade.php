@@ -73,7 +73,7 @@
                     <tr id="req-{{ $r->id }}">
                         @if ($bulk)<td class="c-check"><input type="checkbox" class="form-check-input row-check" name="ids[]" value="{{ $r->id }}" form="bulkForm" aria-label="{{ $r->request_number }}"></td>@endif
                         <td data-label="{{ __('RequestNumber') }}">
-                            <a href="{{ route('requests.show', $r) }}">{{ $r->request_number }}</a>
+                            <a class="text-nowrap" href="{{ route('requests.show', $r) }}">{{ $r->request_number }}</a>
                             @if ($r->is_preventive)
                                 <span class="badge bg-info text-dark">{{ __('Preventive') }}</span>
                             @endif
@@ -91,7 +91,7 @@
                         <td data-label="{{ __('Priority') }}" class="c-prio">{{ $r->priority->toBadge() }}</td>
                         <td data-label="{{ __('Status') }}" class="c-status">{{ $r->status->toBadge() }} <x-due-badge :request="$r" /></td>
                         <td data-label="{{ __('Technician') }}" class="c-tech">{{ $r->assignedTechnician?->full_name }}</td>
-                        <td data-label="{{ __('CreatedAt') }}">{{ $r->created_at->format('Y-m-d H:i') }}</td>
+                        <td data-label="{{ __('CreatedAt') }}" class="text-nowrap">{{ $r->created_at->format('Y-m-d H:i') }}</td>
                         <td class="c-actions"><a class="btn btn-sm btn-outline-primary" href="{{ route('requests.show', $r) }}">{{ __('View') }}</a></td>
                     </tr>
                 @empty

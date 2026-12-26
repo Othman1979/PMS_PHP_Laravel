@@ -3,7 +3,7 @@
     <x-form.input name="name" :label="__('Name')" :value="$equipment->name" wrap="col-md-4" required maxlength="200" />
     <x-form.select name="category" :label="__('Category')" :value="$equipment->category" :options="\App\Enums\EquipmentCategory::cases()" wrap="col-md-4" />
 
-    <x-form.select name="department_id" :label="__('Department')" :value="$equipment->department_id" :options="$departments" wrap="col-md-4" />
+    <x-form.select name="department_id" :label="__('Department')" :value="$equipment->department_id" :options="$departments" wrap="col-md-4" :placeholder="$equipment->department_id ? null : '—'" required />
     <x-form.input name="location" :label="__('Location')" :value="$equipment->location" wrap="col-md-4" maxlength="200" />
     <x-form.select name="status" :label="__('Status')" :value="$equipment->status" :options="\App\Enums\EquipmentStatus::cases()" wrap="col-md-4" />
 
