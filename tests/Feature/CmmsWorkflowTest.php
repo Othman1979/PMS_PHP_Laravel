@@ -247,6 +247,22 @@ class CmmsWorkflowTest extends TestCase
         $this->get('/dashboard/stats')->assertOk()->assertJsonStructure(['open']);
     }
 
+    public function test_dashboard_counts_todays_requests_and_completions(): void
+    {
+        $admin = $this->user('admin');
+        $before = $this->actingAs($admin)->getJson('/dashboard/stats')->json();
+
+        $today = $this->newRequest();
+        $today->forceFill(['status' => RequestStatus::Completed, 'completed_at' => now()])->save();
+        $yesterday = $this->newRequest();
+        $yesterday->forceFill(['created_at' => now()->subDay(), 'status' => RequestStatus::Completed, 'completed_at' => now()->subDay()])->save();
+
+        $this->actingAs($admin)->getJson('/dashboard/stats')
+            ->assertJsonPath('requestsToday', $before['requestsToday'] + 1)
+            ->assertJsonPath('completedToday', $before['completedToday'] + 1);
+        $this->get('/')->assertOk()->assertSee(__('RequestsToday'))->assertSee(__('CompletedToday'));
+    }
+
     private function newRequest(): MaintenanceRequest
     {
         $equipment = Equipment::where('code', 'EQ-FRZ-001')->firstOrFail();
