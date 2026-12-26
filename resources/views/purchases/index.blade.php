@@ -11,7 +11,7 @@
         </div>
     </form>
 
-    <div class="table-responsive">
+    <div class="table-responsive" data-live-list="purchase_requests">
         <table class="table table-hover align-middle">
             <thead>
                 <tr><th>{{ __('RequestNumber') }}</th><th>{{ __('Date') }}</th><th>{{ __('CreatedBy') }}</th><th>{{ __('Items') }}</th><th>{{ __('EstimatedTotal') }}</th><th>{{ __('Status') }}</th></tr>
@@ -33,4 +33,8 @@
         </table>
     </div>
     {{ $purchases->links() }}
+
+    <x-slot:scripts>
+        <x-script src="js/pages/long-list.js" />
+    </x-slot:scripts>
 </x-layouts.app>

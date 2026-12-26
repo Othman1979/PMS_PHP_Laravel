@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PurchaseRequestStatus;
+use App\Models\Concerns\AnnouncesChanges;
 use App\Models\Concerns\Numbered;
 use Closure;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 #[Fillable(['number', 'created_by_id', 'reason', 'status', 'decision_by_id', 'decision_at', 'decision_note'])]
 class PurchaseRequest extends Model
 {
-    use Numbered;
+    use AnnouncesChanges, Numbered;
 
     protected static function numbering(): array
     {

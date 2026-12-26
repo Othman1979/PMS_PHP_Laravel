@@ -93,6 +93,7 @@ class EquipmentController extends Controller
             ->modelKeys();
 
         $count = Equipment::query()->whereKey($ids)->update(['label_printed_at' => now()]);
+        Equipment::announceChanges($ids);
         ActivityLog::record('labels_printed', null, $count.' '.__('LabelsCount'));
 
         return response()->json(['printed' => $count, 'ids' => $ids, 'date' => now()->format('Y-m-d')]);

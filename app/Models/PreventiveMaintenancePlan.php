@@ -34,9 +34,11 @@ class PreventiveMaintenancePlan extends Model
 
     private function updateEquipmentDate(): void
     {
-        Equipment::query()->whereKey(array_filter([$this->equipment_id, $this->getOriginal('equipment_id')]))->update([
+        $ids = array_filter([$this->equipment_id, $this->getOriginal('equipment_id')]);
+        Equipment::query()->whereKey($ids)->update([
             'next_maintenance_date' => self::query()->selectRaw('min(next_due_date)')->whereColumn('equipment_id', 'equipment.id')->where('is_active', true),
         ]);
+        Equipment::announceChanges($ids);
     }
 
     #[Scope]

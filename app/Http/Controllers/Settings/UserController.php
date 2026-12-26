@@ -120,7 +120,7 @@ class UserController extends Controller
             'role' => ['required', $user?->is($request->user()) ? Rule::enum(Role::class) : Rule::enum(Role::class)->only([...$this->grantableRoles($request->user()), $user?->role])],
             'specialty' => ['nullable', Rule::enum(EquipmentCategory::class)],
             'trade' => ['nullable', Rule::enum(TechnicianTrade::class)],
-            'password' => [$user === null ? 'required' : 'nullable', 'string', 'min:4'],
+            'password' => [$user === null ? 'required' : 'nullable', 'string', 'min:'.User::PASSWORD_MIN],
             'is_active' => ['boolean'],
             'groups' => ['nullable', 'array'],
             'groups.*' => ['integer', Rule::in($this->grantableGroups($request->user())->pluck('id'))],

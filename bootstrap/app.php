@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -22,6 +23,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(AddSecurityHeaders::class);
+        $middleware->authenticateSessions();
         $middleware->web(append: [SetLocale::class, EnsureUserIsActive::class, HandleFormDialog::class], replace: [Illuminate\Session\Middleware\StartSession::class => StartSession::class]);
         $middleware->encryptCookies(except: [SetLocale::COOKIE]);
         $middleware->alias([

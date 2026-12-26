@@ -8,6 +8,8 @@ use App\Models\Department;
 use App\Models\MaintenanceRequest;
 use App\Models\Setting;
 use App\Services\DashboardData;
+use App\Services\LiveLists;
+use App\Support\Input;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -52,9 +54,11 @@ class DashboardController extends Controller
     {
         $since = $this->since($request);
         $now = now();
+        $list = Input::text($request, 'list');
 
         return response()->json([
             'ids' => MaintenanceRequest::query()->visibleTo($request->user())->where('updated_at', '>', $since)->limit(50)->pluck('id'),
+            'listIds' => LiveLists::isOpenTo($request->user(), $list) ? LiveLists::changedSince($list, $since) : [],
             'now' => $now->subSecond()->toIso8601String(),
         ]);
     }

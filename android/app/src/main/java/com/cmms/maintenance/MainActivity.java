@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    // Files under /uploads/ are public. Any other download needs the session cookie, which another app does not have.
+    // The server gives files under /uploads/ a link that opens without signing in. Any other download needs the session cookie, which another app does not have.
     private void download(String url, String userAgent, String contentDisposition, String mimeType) {
         Uri uri = Uri.parse(url);
         if (!URLUtil.isNetworkUrl(url) || String.valueOf(uri.getPath()).startsWith("/uploads/")) {

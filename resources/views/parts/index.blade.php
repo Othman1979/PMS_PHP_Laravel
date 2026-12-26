@@ -26,7 +26,7 @@
     <x-search :value="$q" />
     <form id="adjustForm" method="post" data-repeat>@csrf</form>
     <form id="deleteForm" method="post" onsubmit="return confirm(@js(__('AreYouSure')))">@csrf @method('DELETE')</form>
-    <div class="table-responsive">
+    <div class="table-responsive" data-live-list="spare_parts">
         <table class="table table-hover align-middle">
             <thead>
                 <tr><th>{{ __('Name') }}</th><th>{{ __('PartNumber') }}</th><th>{{ __('Quantity') }}</th><th>{{ __('MinimumQuantity') }}</th><th>{{ __('UnitCost') }}</th><th></th></tr>

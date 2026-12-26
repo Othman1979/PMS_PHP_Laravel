@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\CalibrationStatus;
 use App\Enums\EquipmentCategory;
 use App\Enums\EquipmentStatus;
+use App\Models\Concerns\AnnouncesChanges;
 use App\Models\Concerns\Numbered;
 use App\Models\Concerns\RemembersRelated;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -26,7 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 ])]
 class Equipment extends Model
 {
-    use Numbered, RemembersRelated;
+    use AnnouncesChanges, Numbered, RemembersRelated;
 
     protected $table = 'equipment';
 

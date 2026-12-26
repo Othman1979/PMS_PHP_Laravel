@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\AnnouncesChanges;
 use App\Models\Concerns\Numbered;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 #[Fillable(['name', 'part_number', 'manufacturer', 'unit', 'quantity', 'unit_cost', 'minimum_quantity', 'is_food_grade', 'food_grade_certificate_url'])]
 class SparePart extends Model
 {
-    use Numbered;
+    use AnnouncesChanges, Numbered;
 
     protected static function numbering(): array
     {

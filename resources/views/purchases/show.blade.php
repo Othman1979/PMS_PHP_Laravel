@@ -4,7 +4,7 @@
     $isPending = $pr->status === PurchaseRequestStatus::PendingApproval;
 @endphp
 <x-layouts.app :title="$pr->number">
-    <x-page-header title-class="h4" class="flex-wrap gap-2">
+    <x-page-header title-class="h4" class="flex-wrap gap-2" data-live-list="purchase_requests" data-live-self="{{ $pr->id }}">
         <x-slot:title>{{ __('PurchaseRequest') }} {{ $pr->number }} {{ $pr->status->toBadge('fs-6') }}</x-slot:title>
         <a href="{{ route('purchases.index') }}" class="btn btn-outline-secondary">{{ __('Back') }}</a>
     </x-page-header>
