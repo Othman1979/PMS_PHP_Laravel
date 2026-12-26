@@ -81,7 +81,7 @@ class LoginThrottleTest extends TestCase
         $token = $this->postJson('/api/login', ['username' => 'tech1', 'password' => '1234'])->json('token');
 
         $this->actingAs($this->user('tech1'))->put('/password', [
-            'current_password' => '1234', 'password' => '5678', 'password_confirmation' => '5678',
+            'current_password' => '1234', 'password' => '56785678', 'password_confirmation' => '56785678',
         ])->assertSessionHasNoErrors();
 
         $this->withToken($token)->getJson('/api/tasks')->assertUnauthorized();

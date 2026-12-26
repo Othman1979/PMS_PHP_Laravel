@@ -135,7 +135,7 @@ class GroupPermissionsTest extends TestCase
     /** @return array<string, mixed> */
     private function newAccount(array $changes = []): array
     {
-        return ['full_name' => 'New person', 'username' => 'newperson', 'password' => 'secret', 'role' => 'Technician', 'is_active' => '1', ...$changes];
+        return ['full_name' => 'New person', 'username' => 'newperson', 'password' => 'long secret', 'role' => 'Technician', 'is_active' => '1', ...$changes];
     }
 
     public function test_a_user_manager_cannot_create_or_promote_an_admin(): void

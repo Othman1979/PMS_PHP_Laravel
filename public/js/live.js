@@ -1,4 +1,4 @@
-/* window.CmmsLive: live updates over Reverb when it is configured, otherwise polling. Reloads [data-live-reload] pages and fills the notification bell. */
+/* window.CmmsLive: live updates over Reverb when it is configured, otherwise polling. Reloads [data-live-reload] pages, keeps [data-live-list] lists up to date and fills the notification bell. */
 (function () {
     const meta = document.querySelector('meta[name="cmms-live"]');
     if (!meta) return;
@@ -93,7 +93,9 @@
 
     function wireReloads() {
         const els = [...document.querySelectorAll('[data-live-reload]')];
-        if (!els.length) return;
+        /* A page has one of these: a list, or one of its rows (data-live-self). */
+        const list = document.querySelector('[data-live-list]');
+        if (!els.length && !list) return;
         const watches = (el, id) => !el.dataset.liveSelf || el.dataset.liveSelf === '*' || el.dataset.liveSelf === String(id);
         let pending = false;
 
@@ -102,9 +104,9 @@
             pending = true;
             whenNoDialog(() => {
                 if (hasUnsavedInput()) {
-                    toast(T.changed, T.updatedElsewhere, null, { autohide: false, action: T.refresh, onAction: () => location.reload() });
+                    toast(T.live, T.updatedElsewhere, null, { autohide: false, action: T.refresh, onAction: () => location.reload() });
                 } else if (announce) {
-                    toast(T.changed, T.reloading, null, { delay: 1500 });
+                    toast(T.live, T.reloading, null, { delay: 1500 });
                     setTimeout(() => location.reload(), 1200);
                 } else {
                     location.reload();
@@ -112,15 +114,31 @@
             });
         }
 
+        /* No ids: too many rows changed to name them. */
+        function listChanged(ids, announce) {
+            const self = list.dataset.liveSelf;
+            if (!self) window.CmmsRows.refresh().catch(console.warn);
+            else if (!ids || ids.includes(Number(self))) reload(announce);
+        }
+
         let since = cfg.now;
-        setInterval(async () => {
-            if (document.hidden || pending || connected) return;
-            const changes = await getJson(cfg.changesUrl + '?since=' + encodeURIComponent(since));
+        async function check() {
+            if (pending) return;
+            const changes = await getJson(cfg.changesUrl + '?' + new URLSearchParams({ since, list: list?.dataset.liveList ?? '' }));
             if (!changes) return;
             since = changes.now;
             if (changes.ids.some(id => els.some(el => watches(el, id)))) reload(false);
-        }, 15000);
+            else if (changes.listIds.length) listChanged(changes.listIds, false);
+        }
+        setInterval(() => { if (!document.hidden && !connected) check(); }, 15000);
+        /* Back online, for example after sleep: what happened meanwhile was not heard. */
+        let wasConnected = false;
+        stateCbs.push(on => {
+            if (on && wasConnected) check();
+            wasConnected ||= on;
+        });
         els.forEach(el => on(el.dataset.liveReload, 'request.changed', d => { if (watches(el, d.id)) reload(true); }));
+        if (list) on('list.' + list.dataset.liveList, 'list.changed', d => listChanged(d.ids, true));
     }
 
     function wireBell() {

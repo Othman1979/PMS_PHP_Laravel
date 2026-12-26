@@ -5,7 +5,7 @@
     $date = fn ($value) => $value?->format('Y-m-d');
 @endphp
 <x-layouts.app :title="__('EquipmentDetails')">
-    <x-page-header class="flex-wrap gap-2">
+    <x-page-header class="flex-wrap gap-2" data-live-list="equipment" data-live-self="{{ $equipment->id }}">
         <x-slot:title>{{ $equipment->name }} <small class="text-muted">{{ $equipment->code }}</small></x-slot:title>
         <div>
             <a class="btn btn-primary" href="{{ route('requests.create', ['equipment_id' => $equipment->id]) }}">+ {{ __('NewRequest') }}</a>

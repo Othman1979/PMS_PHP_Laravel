@@ -17,7 +17,7 @@
         'readAllUrl' => route('notifications.read-all'),
         'openUrl' => route('notifications.open', '__ID__'),
         't' => [
-            'view' => __('ViewDetails'), 'changed' => __('RequestChanged'), 'reloading' => __('Live_Reloading'),
+            'view' => __('ViewDetails'), 'live' => __('Live'), 'reloading' => __('Live_Reloading'),
             'refresh' => __('Live_Refresh'), 'updatedElsewhere' => __('Live_UpdatedElsewhere'), 'none' => __('NoNotifications'), 'error' => __('Error_Generic'),
         ],
     ], JSON_UNESCAPED_UNICODE) }}">

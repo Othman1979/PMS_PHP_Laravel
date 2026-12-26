@@ -27,11 +27,14 @@ use App\Http\Controllers\Settings\UserController;
 use App\Http\Controllers\Settings\UserGroupController;
 use App\Http\Controllers\Stock\PurchaseRequestController;
 use App\Http\Controllers\Stock\SparePartController;
+use App\Http\Controllers\UploadController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/language', LanguageController::class)->name('language');
 
 Route::get('/manifest.webmanifest', ManifestController::class)->name('manifest');
+
+Route::get('/uploads/{path}', UploadController::class)->name('uploads.show')->where('path', '.+');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'create'])->name('login');

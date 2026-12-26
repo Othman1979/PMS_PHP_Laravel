@@ -16,7 +16,7 @@
                         <li><a class="dropdown-item" href="{{ route('equipment.import.create') }}">{{ __('ImportEquipment') }}</a></li>
                     </ul>
                 </div>
-                <a class="btn btn-outline-dark" target="_blank" href="{{ route('equipment.labels', request()->only('branch_id', 'department_id', 'category', 'status', 'q')) }}">{{ __('PrintQrLabels') }} ({{ $total }})</a>
+                <a class="btn btn-outline-dark" target="_blank" href="{{ route('equipment.labels', request()->only('branch_id', 'department_id', 'category', 'status', 'q')) }}">{{ __('PrintQrLabels') }} (<span data-total>{{ $total }}</span>)</a>
                 <a class="btn btn-primary" href="{{ route('equipment.create') }}">+ {{ __('AddEquipment') }}</a>
             </div>
         @endif
@@ -41,7 +41,7 @@
         </form>
     @endif
 
-    <div class="table-responsive">
+    <div class="table-responsive" data-live-list="equipment">
         <table class="table table-hover align-middle">
             <thead>
                 <tr>

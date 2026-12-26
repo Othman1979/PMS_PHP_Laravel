@@ -10,8 +10,11 @@
 $publicPath = (string) realpath(__DIR__.'/public');
 $uri = urldecode((string) parse_url((string) $_SERVER['REQUEST_URI'], PHP_URL_PATH));
 $file = realpath($publicPath.$uri);
+$uploads = $publicPath.DIRECTORY_SEPARATOR.'uploads'.DIRECTORY_SEPARATOR;
+/* Laravel hands out uploaded files, because it knows who is asking. Only the logo is public. */
+$isPrivate = $file !== false && str_starts_with($file, $uploads) && ! str_starts_with($file, $uploads.'branding'.DIRECTORY_SEPARATOR);
 
-if ($uri !== '/' && $file !== false && str_starts_with($file, $publicPath.DIRECTORY_SEPARATOR) && is_file($file) && ! str_ends_with($file, '.php')) {
+if ($uri !== '/' && $file !== false && str_starts_with($file, $publicPath.DIRECTORY_SEPARATOR) && is_file($file) && ! $isPrivate && ! str_ends_with($file, '.php')) {
     $types = [
         'html' => 'text/html; charset=UTF-8', 'css' => 'text/css; charset=UTF-8', 'js' => 'application/javascript; charset=UTF-8', 'mjs' => 'application/javascript; charset=UTF-8',
         'json' => 'application/json', 'webmanifest' => 'application/manifest+json', 'map' => 'application/json',

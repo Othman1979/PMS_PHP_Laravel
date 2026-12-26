@@ -4,11 +4,11 @@ namespace App\Services;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
 /**
- * Stores uploads under public/uploads so they are served directly by the web server
- * (no storage:link symlink needed on shared hosting).
+ * Stores uploads under public/uploads, where they always were. UploadController hands them out to people who are signed in.
  */
 class FileUploadService
 {
@@ -37,6 +37,14 @@ class FileUploadService
     public function url(?UploadedFile $file, string $folder): ?string
     {
         return $this->save($file, $folder)['url'] ?? null;
+    }
+
+    /** A link that opens without signing in for one day: the phone app gives it to the browser or a document viewer. */
+    public static function signedUrl(string $url): string
+    {
+        return url(str_starts_with($url, '/uploads/')
+            ? URL::temporarySignedRoute('uploads.show', now()->addDay(), ['path' => Str::after($url, '/uploads/')], absolute: false)
+            : $url);
     }
 
     /** @return list<string> validation rules shared by every upload field (spread into the field's rule array) */

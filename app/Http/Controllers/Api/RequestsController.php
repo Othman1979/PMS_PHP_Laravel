@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Equipment;
 use App\Models\MaintenanceRequest;
 use App\Models\SparePart;
+use App\Services\FileUploadService;
 use App\Services\Requests\RequestRules;
 use App\Services\RequestWorkflow;
 use Illuminate\Http\JsonResponse;
@@ -69,7 +70,7 @@ class RequestsController extends Controller
                 'status' => $entry->status_to->value, 'note' => $entry->note,
                 'by' => $entry->changedBy?->full_name, 'at' => $entry->changed_at->format('Y-m-d H:i'),
             ]),
-            'attachments' => $mr->attachments->map(fn ($file) => ['name' => $file->file_name, 'url' => url($file->file_url)]),
+            'attachments' => $mr->attachments->map(fn ($file) => ['name' => $file->file_name, 'url' => FileUploadService::signedUrl($file->file_url)]),
             'checklist' => $mr->plan?->checklist?->items->map(fn ($item) => ['id' => $item->id, 'en' => $item->text_en, 'ar' => $item->text_ar]) ?? [],
             'partsUsed' => $mr->partsUsed->map(fn ($line) => [
                 'name' => $line->sparePart?->name, 'quantity' => $line->quantity, 'unitCost' => $line->unit_cost_at_use,

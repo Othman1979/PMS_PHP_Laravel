@@ -1,4 +1,7 @@
-@php $isEdit = $user->exists; @endphp
+@php
+    $isEdit = $user->exists;
+    $passwordHint = __('PasswordMinHint', ['count' => \App\Models\User::PASSWORD_MIN]).($isEdit ? '. '.__('NewPasswordHint') : '');
+@endphp
 <x-layouts.app :title="$isEdit ? __('EditUser') : __('AddUser')">
     <h2>{{ $isEdit ? __('EditUser') : __('AddUser') }}</h2>
     <div class="row">
@@ -23,7 +26,7 @@
                 <x-form.select name="specialty" :value="$user->specialty" :options="\App\Enums\EquipmentCategory::cases()" :placeholder="__('None')">
                     <x-slot:label>{{ __('Specialty') }} <small class="text-muted">({{ \App\Enums\Role::Technician->label() }})</small></x-slot:label>
                 </x-form.select>
-                <x-form.input name="password" :label="$isEdit ? __('NewPassword') : __('Password')" :hint="$isEdit ? __('NewPasswordHint') : null" type="password" autocomplete="new-password" :required="! $isEdit" minlength="4" />
+                <x-form.input name="password" :label="$isEdit ? __('NewPassword') : __('Password')" :hint="$passwordHint" type="password" autocomplete="new-password" :required="! $isEdit" minlength="{{ \App\Models\User::PASSWORD_MIN }}" />
                 <x-form.check name="is_active" :label="__('Active')" :checked="$user->is_active" />
                 <x-form.actions :cancel="route('users.index')" />
             </form>

@@ -26,6 +26,9 @@ class User extends Authenticatable implements HasLocalePreference
     /** @use HasFactory<UserFactory> */
     use HasFactory, RemembersRelated;
 
+    /** For new passwords; the ones people already have keep working. */
+    public const PASSWORD_MIN = 8;
+
     protected function casts(): array
     {
         return [
