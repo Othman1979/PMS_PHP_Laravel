@@ -7,6 +7,7 @@ use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
 use App\Models\Priority;
+use App\Models\RepairAction;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
@@ -87,20 +88,18 @@ class LookupSettingsTest extends TestCase
         $this->assertSame($shown->id, MaintenanceRequest::latest('id')->firstOrFail()->fault_type_id);
     }
 
-    public function test_technician_must_pick_fault_type_and_cause_on_completion(): void
+    public function test_technician_picks_fault_type_and_cause_on_completion(): void
     {
         $tech = $this->user('tech1');
         $this->actingAs($this->user('employee'))->post('/r/EQ-FRZ-001', ['description' => 'x']);
         $mr = MaintenanceRequest::latest('id')->firstOrFail();
         $mr->update(['status' => RequestStatus::InProgress, 'assigned_technician_id' => $tech->id]);
 
-        $this->actingAs($tech)->post("/requests/{$mr->id}/complete", ['resolution_notes' => 'done'])
-            ->assertSessionHasErrors(['fault_type_id', 'fault_cause_id']);
-
         $type = FaultType::firstOrFail();
         $cause = FaultCause::where('name_en', 'Manufacturing defect')->firstOrFail();
-        $this->post("/requests/{$mr->id}/complete", [
+        $this->actingAs($tech)->post("/requests/{$mr->id}/complete", [
             'resolution_notes' => 'done', 'fault_type_id' => $type->id, 'fault_cause_id' => $cause->id,
+            'repair_action_id' => RepairAction::query()->value('id'),
         ])->assertSessionHasNoErrors();
 
         $mr->refresh();

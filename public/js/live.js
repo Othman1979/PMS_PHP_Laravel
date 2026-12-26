@@ -78,24 +78,66 @@
 
     /* ---- generic "reload this page when its request changes" ---- */
     function dirtyForm() {
-        return [...document.querySelectorAll('textarea, input[type=text], input[type=search], input[type=number], input[type=file]')]
-            .some(el => (el.type === 'file' ? el.files.length > 0 : el.value.trim() !== (el.defaultValue ?? '').trim())
-                && el.form && !el.form.classList.contains('live-ignore'));
+        const changed = el => {
+            if (el.type === 'file') return el.files.length > 0;
+            if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+            if (el.tagName === 'SELECT') {
+                if (el.multiple) return [...el.options].some(o => o.selected !== o.defaultSelected);
+                const initial = [...el.options].findIndex(o => o.defaultSelected);
+                return el.selectedIndex !== (initial === -1 ? 0 : initial);
+            }
+            return el.value.trim() !== (el.defaultValue ?? '').trim();
+        };
+        return [...document.querySelectorAll('textarea, select, input[type=text], input[type=search], input[type=number], input[type=file], input[type=checkbox], input[type=radio]')]
+            .some(el => changed(el) && el.form && !el.form.classList.contains('live-ignore'));
+    }
+    /* A form window (new request, edit…) open over the page must not be closed by a reload; wait until it closes. */
+    function whenNoDialog(cb) {
+        if (!document.body.classList.contains('fdialog-open')) { cb(); return; }
+        const t = setInterval(() => {
+            if (document.body.classList.contains('fdialog-open')) return;
+            clearInterval(t);
+            cb();
+        }, 1000);
     }
     function wireReloads() {
         const els = document.querySelectorAll('[data-live-reload]');
         if (!els.length) return;
         let pending = false;
+        if (cfg && cfg.changesUrl) {
+            let since = cfg.now || new Date().toISOString();
+            setInterval(async () => {
+                if (document.hidden || pending || connected) return;
+                try {
+                    const res = await fetch(cfg.changesUrl + '?since=' + encodeURIComponent(since), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+                    if (!res.ok) return;
+                    const j = await res.json();
+                    since = j.now;
+                    const id = j.ids.find(i => [...els].some(el => !el.dataset.liveSelf || el.dataset.liveSelf === '*' || String(el.dataset.liveSelf) === String(i)));
+                    if (id === undefined) return;
+                    pending = true;
+                    whenNoDialog(() => {
+                        if (dirtyForm()) {
+                            toast(T.changed || 'Updated', T.updatedElsewhere || '', null, { autohide: false, action: T.refresh || 'Refresh', onAction: () => location.reload() });
+                        } else {
+                            location.reload();
+                        }
+                    });
+                } catch { /* offline */ }
+            }, 15000);
+        }
         els.forEach(el => on(el.dataset.liveReload, 'request.changed', d => {
             if (pending) return;
             if (el.dataset.liveSelf && String(el.dataset.liveSelf) !== String(d.id) && el.dataset.liveSelf !== '*') return;
             pending = true;
-            if (dirtyForm()) {
-                toast(T.changed || 'Updated', T.updatedElsewhere || '', null, { autohide: false, action: T.refresh || 'Refresh', onAction: () => location.reload() });
-            } else {
-                toast(T.changed || 'Updated', T.reloading || '', null, { delay: 1500 });
-                setTimeout(() => location.reload(), 1200);
-            }
+            whenNoDialog(() => {
+                if (dirtyForm()) {
+                    toast(T.changed || 'Updated', T.updatedElsewhere || '', null, { autohide: false, action: T.refresh || 'Refresh', onAction: () => location.reload() });
+                } else {
+                    toast(T.changed || 'Updated', T.reloading || '', null, { delay: 1500 });
+                    setTimeout(() => location.reload(), 1200);
+                }
+            });
         }));
     }
 

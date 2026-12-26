@@ -8,8 +8,10 @@ use App\Models\Equipment;
 use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
+use App\Models\PostponeReason;
 use App\Models\PreventiveMaintenancePlan;
 use App\Models\Priority;
+use App\Models\RepairAction;
 use App\Models\SparePart;
 use App\Models\User;
 use App\Services\FileUploadService;
@@ -62,6 +64,7 @@ class MobileWorkflowTest extends TestCase
             'fault_type_id' => FaultType::active()->firstOrFail()->id,
             'fault_cause_id' => FaultCause::active()->firstOrFail()->id,
             'resolution_notes' => 'Replaced damaged seal',
+            'repair_action_id' => RepairAction::query()->value('id'),
             'cost_labor' => 12.5,
         ];
     }
@@ -149,7 +152,7 @@ class MobileWorkflowTest extends TestCase
         $this->postJson("{$base}/actions/start")->assertConflict();
         $this->postJson("{$base}/actions/accept")->assertOk()->assertJsonPath('request.status', 'Accepted');
         $this->postJson("{$base}/actions/start")->assertOk()->assertJsonPath('request.status', 'InProgress');
-        $this->postJson("{$base}/actions/wait-parts", ['note' => 'Waiting for a seal'])->assertOk()->assertJsonPath('request.status', 'WaitingParts');
+        $this->postJson("{$base}/actions/wait-parts", ['postpone_reason_id' => PostponeReason::query()->value('id'), 'note' => 'Waiting for a seal'])->assertOk()->assertJsonPath('request.status', 'WaitingParts');
         $this->postJson("{$base}/actions/resume")->assertOk()->assertJsonPath('request.status', 'InProgress');
         $this->postJson("{$base}/comments", ['note' => 'Seal arrived'])->assertOk()->assertJsonPath('request.timeline.0.note', 'Seal arrived');
         $part = SparePart::firstOrFail();
@@ -161,7 +164,7 @@ class MobileWorkflowTest extends TestCase
         $this->assertNotNull($mr->accepted_at);
         $this->assertNotNull($mr->started_at);
         $this->assertNotNull($mr->completed_at);
-        $this->assertSame('12.50', $mr->cost_labor);
+        $this->assertSame('0.00', $mr->cost_labor);
         $this->assertSame('7.00', $mr->cost_parts);
         $this->assertSame(8, $part->fresh()->quantity);
         $this->assertSame(1, $mr->partsUsed()->count());
@@ -186,12 +189,10 @@ class MobileWorkflowTest extends TestCase
         $this->postJson("/api/requests/{$mr->id}/actions/close")->assertNotFound();
     }
 
-    public function test_completion_requires_catalog_faults_and_valid_temporary_repair_date(): void
+    public function test_completion_requires_a_valid_temporary_repair_date(): void
     {
         $mr = $this->assignedRequest();
         $this->postJson("/api/requests/{$mr->id}/actions/accept-start")->assertOk();
-        $this->postJson("/api/requests/{$mr->id}/complete", ['resolution_notes' => 'Fixed'])
-            ->assertUnprocessable()->assertJsonValidationErrors(['fault_type_id', 'fault_cause_id']);
         $data = $this->completion() + ['is_temporary_repair' => true];
         $this->postJson("/api/requests/{$mr->id}/complete", $data)->assertUnprocessable()->assertJsonValidationErrors('permanent_repair_due');
         $data['permanent_repair_due'] = today()->addWeek()->toDateString();

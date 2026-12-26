@@ -36,6 +36,8 @@ class RequestsReport extends Report
             Column::badge('priority', __('Priority'), 'priority_color'),
             Column::text('fault_type', __('FaultType'), groupable: true),
             Column::text('fault_cause', __('FaultCause'), groupable: true),
+            Column::text('repair_action', __('RepairAction'), groupable: true),
+            Column::text('postpone_reason', __('PostponeReason'), groupable: true, visible: false),
             Column::badge('status', __('Status'), 'status_class'),
             Column::date('created_at', __('CreatedAt')),
             Column::date('completed_at', __('CompletedAt')),
@@ -49,14 +51,14 @@ class RequestsReport extends Report
     public function rows(ReportFilters $filters): Collection
     {
         return $filters->requests()
-            ->with(['department', 'equipment', 'assignedTechnician', 'createdBy', 'priority', 'faultType', 'faultCause', 'teamMembers.user'])
+            ->with(['department', 'equipment.department', 'assignedTechnician', 'createdBy', 'priority', 'faultType', 'faultCause', 'repairAction', 'postponeReason', 'teamMembers.user'])
             ->latest()
             ->get()
             ->map(fn (MaintenanceRequest $r) => [
                 'request_number' => $r->request_number,
                 'url' => route('requests.show', $r),
                 'description' => $r->description,
-                'equipment' => $r->equipment?->name ?? __('GeneralFault'),
+                'equipment' => $r->equipment?->labelWithDepartment() ?? __('GeneralFault'),
                 'location' => $r->equipment?->location ?? $r->location ?? '-',
                 'department' => $r->department?->localized_name ?? '-',
                 'created_by' => $r->createdBy?->full_name ?? '-',
@@ -68,6 +70,8 @@ class RequestsReport extends Report
                 'priority_color' => $r->priority->color,
                 'fault_type' => $r->faultType?->localized_name ?? '-',
                 'fault_cause' => $r->faultCause?->localized_name ?? '-',
+                'repair_action' => $r->repairAction?->localized_name ?? '-',
+                'postpone_reason' => $r->postponeReason?->localized_name ?? '-',
                 'status' => $r->status->label(),
                 'status_class' => $r->status->badge(),
                 'created_at' => $r->created_at->format('Y-m-d'),

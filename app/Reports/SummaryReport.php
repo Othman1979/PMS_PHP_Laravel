@@ -51,7 +51,7 @@ class SummaryReport extends Report
     public function build(ReportFilters $filters): array
     {
         $closed = RequestStatus::closed();
-        $requests = $filters->requests()->with(['department', 'equipment', 'assignedTechnician', 'priority', 'faultType', 'faultCause'])->get();
+        $requests = $filters->requests()->with(['department', 'equipment.department', 'assignedTechnician', 'priority', 'faultType', 'faultCause'])->get();
         $isClosed = fn (MaintenanceRequest $r) => in_array($r->status, $closed, true);
         $completed = $requests->filter(fn (MaintenanceRequest $r) => $r->completed_at !== null);
         $corrective = $requests->reject(fn (MaintenanceRequest $r) => $r->is_preventive);
@@ -91,7 +91,7 @@ class SummaryReport extends Report
                 $countTable($requests, fn (MaintenanceRequest $r) => $r->department?->localized_name ?? '-', __('RequestsPerDepartment')),
                 $countTable($corrective, fn (MaintenanceRequest $r) => $r->faultType?->localized_name ?? __('NotSpecified'), __('RequestsPerFaultType')),
                 $countTable($completed->reject(fn (MaintenanceRequest $r) => $r->is_preventive), fn (MaintenanceRequest $r) => $r->faultCause?->localized_name ?? __('NotSpecified'), __('RequestsPerFaultCause')),
-                $countTable($corrective->filter(fn (MaintenanceRequest $r) => $r->equipment !== null), fn (MaintenanceRequest $r) => $r->equipment->name, __('TopFailingEquipment')),
+                $countTable($corrective->filter(fn (MaintenanceRequest $r) => $r->equipment !== null), fn (MaintenanceRequest $r) => $r->equipment->labelWithDepartment(), __('TopFailingEquipment')),
                 [
                     'title' => __('TechnicianPerformance'),
                     'columns' => [Column::text('name', __('Technician')), Column::int('count', __('CompletedRequests')), Column::int('lead', __('WorkedAsLead')), Column::int('participant', __('WorkedAsParticipant')), Column::hours('hours', __('AvgCompletionHours'))],
@@ -101,7 +101,7 @@ class SummaryReport extends Report
                     ])->values(),
                 ],
                 $costTable($requests, fn (MaintenanceRequest $r) => $r->department?->localized_name ?? '-', __('CostPerDepartment')),
-                $costTable($requests->filter(fn (MaintenanceRequest $r) => $r->equipment !== null), fn (MaintenanceRequest $r) => $r->equipment->name, __('CostPerEquipment')),
+                $costTable($requests->filter(fn (MaintenanceRequest $r) => $r->equipment !== null), fn (MaintenanceRequest $r) => $r->equipment->labelWithDepartment(), __('CostPerEquipment')),
             ],
         ];
     }

@@ -83,8 +83,8 @@ class ReportsTest extends TestCase
 
         $this->get('/reports/requests?equipment_id='.$frz->id)
             ->assertOk()
-            ->assertSee('"equipment":"'.$frz->name.'"', false)
-            ->assertDontSee('"equipment":"'.$other->name.'"', false);
+            ->assertSee('"equipment":"'.$frz->labelWithDepartment().'"', false)
+            ->assertDontSee('"equipment":"'.$other->labelWithDepartment().'"', false);
     }
 
     public function test_equipment_cost_report_flags_write_off(): void

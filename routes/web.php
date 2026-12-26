@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BranchController;
 use App\Http\Controllers\ChecklistController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
@@ -14,11 +15,13 @@ use App\Http\Controllers\MaintenanceRequestController;
 use App\Http\Controllers\ManifestController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PasswordController;
+use App\Http\Controllers\PostponeReasonController;
 use App\Http\Controllers\PreventiveMaintenanceController;
 use App\Http\Controllers\PriorityController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\PushController;
 use App\Http\Controllers\QuickRequestController;
+use App\Http\Controllers\RepairActionController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\SparePartController;
@@ -42,6 +45,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/', [DashboardController::class, 'index'])->name('home');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/live/changes', [DashboardController::class, 'changes'])->name('live.changes');
     Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
     Route::get('/dashboard/stats', [DashboardController::class, 'stats'])->name('dashboard.stats')->middleware('can:dashboard.stats');
@@ -71,6 +75,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/create', 'create')->name('create');
         Route::post('/', 'store')->name('store');
         Route::get('/{maintenanceRequest}', 'show')->name('show');
+        Route::get('/{maintenanceRequest}/edit', 'edit')->name('edit')->middleware('role:Admin');
+        Route::put('/{maintenanceRequest}', 'update')->name('update')->middleware('role:Admin');
         Route::post('/{maintenanceRequest}/review', 'review')->name('review')->middleware('can:requests.review');
         Route::post('/{maintenanceRequest}/assign', 'assign')->name('assign')->middleware('can:requests.assign');
         Route::post('/{maintenanceRequest}/team', 'team')->name('team')->middleware('can:requests.assign');
@@ -83,6 +89,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/{maintenanceRequest}/wait-parts', 'waitParts')->name('wait-parts');
         Route::post('/{maintenanceRequest}/resume', 'resume')->name('resume');
         Route::post('/{maintenanceRequest}/complete', 'complete')->name('complete');
+        Route::post('/{maintenanceRequest}/labor-cost', 'laborCost')->name('labor-cost')->middleware('role:Admin');
         Route::post('/{maintenanceRequest}/confirm', 'confirm')->name('confirm');
         Route::post('/{maintenanceRequest}/close', 'close')->name('close')->middleware('can:requests.close');
         Route::post('/{maintenanceRequest}/release', 'release')->name('release')->middleware('can:requests.release');
@@ -178,10 +185,13 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware('can:settings.manage')->group(function () {
+        Route::resource('branches', BranchController::class)->except('show');
         Route::resource('departments', DepartmentController::class)->except('show');
         Route::resource('priorities', PriorityController::class)->except('show');
         Route::resource('fault-types', FaultTypeController::class)->except('show');
         Route::resource('fault-causes', FaultCauseController::class)->except('show');
+        Route::resource('repair-actions', RepairActionController::class)->except('show');
+        Route::resource('postpone-reasons', PostponeReasonController::class)->except('show');
         Route::controller(SettingController::class)->prefix('settings')->name('settings.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::put('/', 'update')->name('update');

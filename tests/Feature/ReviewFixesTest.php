@@ -11,6 +11,7 @@ use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
 use App\Models\PushSubscription;
+use App\Models\RepairAction;
 use App\Models\SparePart;
 use App\Models\User;
 use App\Services\RequestWorkflow;
@@ -56,6 +57,7 @@ class ReviewFixesTest extends TestCase
             'fault_type_id' => FaultType::firstOrFail()->id,
             'fault_cause_id' => FaultCause::firstOrFail()->id,
             'resolution_notes' => 'تم',
+            'repair_action_id' => RepairAction::query()->value('id'),
             'cost_labor' => $labor,
             'parts' => $parts,
         ])->assertRedirect()->assertSessionHasNoErrors();
@@ -69,6 +71,7 @@ class ReviewFixesTest extends TestCase
         $partCost = 2 * (float) $part->unit_cost;
 
         $this->runToCompletion($mr, '10', [['spare_part_id' => $part->id, 'quantity' => 2]]);
+        $this->actingAs($this->user('admin'))->post("/requests/{$mr->id}/labor-cost", ['cost_labor' => '10'])->assertRedirect();
         $this->actingAs($this->user('employee'))->post("/requests/{$mr->id}/confirm", ['resolved' => '0'])->assertRedirect();
         $this->assertSame(RequestStatus::Reopened, $mr->fresh()->status);
 
@@ -77,8 +80,8 @@ class ReviewFixesTest extends TestCase
         $mr->refresh();
         $this->assertSame(RequestStatus::Completed, $mr->status);
         $this->assertEqualsWithDelta($partCost, (float) $mr->cost_parts, 0.001);
-        $this->assertEqualsWithDelta(15.0, (float) $mr->cost_labor, 0.001);
-        $this->assertEqualsWithDelta($partCost + 15.0, $mr->totalCost(), 0.001);
+        $this->assertEqualsWithDelta(10.0, (float) $mr->cost_labor, 0.001);
+        $this->assertEqualsWithDelta($partCost + 10.0, $mr->totalCost(), 0.001);
         $this->assertSame($stockBefore - 2, $part->fresh()->quantity);
     }
 

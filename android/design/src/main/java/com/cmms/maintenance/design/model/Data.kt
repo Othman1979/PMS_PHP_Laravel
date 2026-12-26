@@ -141,6 +141,7 @@ data class RequestOptions(
     val priorities: List<CatalogOption>, val defaultPriorityId: Int,
     val faultTypes: List<CatalogOption>, val faultCauses: List<CatalogOption>,
     val departments: List<CatalogOption> = emptyList(), val defaultDepartmentId: Int? = null,
+    val repairActions: List<CatalogOption> = emptyList(), val postponeReasons: List<CatalogOption> = emptyList(),
 )
 
 data class TeamMember(

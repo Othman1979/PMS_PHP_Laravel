@@ -12,6 +12,8 @@ use App\Models\FaultCause;
 use App\Models\FaultType;
 use App\Models\MaintenanceRequest;
 use App\Models\Priority;
+use App\Models\RepairAction;
+use App\Models\Setting;
 use App\Models\SparePart;
 use App\Models\User;
 use App\Models\UserNotification;
@@ -66,6 +68,7 @@ class FoodSafetyControlsTest extends TestCase
             'fault_type_id' => FaultType::firstOrFail()->id,
             'fault_cause_id' => FaultCause::firstOrFail()->id,
             'resolution_notes' => 'تم الإصلاح',
+            'repair_action_id' => RepairAction::query()->value('id'),
             ...$extra,
         ];
     }
@@ -84,6 +87,7 @@ class FoodSafetyControlsTest extends TestCase
         $this->assertDatabaseHas('request_timelines', ['request_id' => $mr->id, 'note' => str_replace('{0}', $normal->label(), __('FoodSafetyEscalatedNote'))]);
 
         $this->actingAs($this->user('admin'))->get('/requests?food_safety=1')->assertOk()->assertSee($mr->request_number);
+        Setting::set(Setting::DASHBOARD_WIDGETS, 'food_safety');
         $this->get('/')->assertOk()->assertSee(__('OpenFoodSafetyFaults'));
     }
 
@@ -165,7 +169,7 @@ class FoodSafetyControlsTest extends TestCase
         $this->assertSame(RequestStatus::Completed, $mr->status);
         $this->assertTrue($mr->is_temporary_repair);
         $this->assertSame($due, $mr->permanent_repair_due->toDateString());
-        $this->assertSame(25.0, (float) $mr->cost_labor);
+        $this->assertSame(0.0, (float) $mr->cost_labor);
         $this->assertSame(EquipmentStatus::WorkingWithIssues, $mr->equipment->fresh()->status);
 
         $followUp = $mr->followUps()->firstOrFail();
@@ -278,6 +282,7 @@ class FoodSafetyControlsTest extends TestCase
     public function test_food_safety_officer_sees_reports_but_not_user_management(): void
     {
         $this->actingAs($this->user('foodsafety'))->get('/reports/food-safety')->assertOk();
+        Setting::set(Setting::DASHBOARD_WIDGETS, 'food_safety');
         $this->get('/')->assertOk()->assertSee(__('FoodSafetySection'));
         $this->get('/users')->assertForbidden();
     }

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\EquipmentCategory;
 use App\Enums\EquipmentStatus;
+use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Equipment;
 use App\Models\User;
@@ -145,5 +146,22 @@ class EquipmentImportTest extends TestCase
             ->assertSessionHasErrors('file');
 
         $this->post(route('equipment.import.store'))->assertRedirect(route('equipment.import.create'))->assertSessionHasErrors('file');
+    }
+
+    public function test_import_matches_branch_qualified_department_names(): void
+    {
+        $marj = Branch::create(['name_en' => 'Marj Al Hamam', 'name_ar' => 'مرج الحمام', 'is_active' => true]);
+        $mainKitchen = Department::query()->firstOrFail();
+        $marjKitchen = Department::create(['branch_id' => $marj->id, 'name_en' => $mainKitchen->name_en, 'name_ar' => $mainKitchen->name_ar]);
+        $headers = array_map(fn (string $f) => __('Import_'.$f), EquipmentImporter::FIELDS);
+        $file = $this->workbook($headers, [
+            ['', 'Marj oven', EquipmentCategory::Other->label(), $marjKitchen->fresh()->localized_name, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        ]);
+
+        $this->actingAs($this->user('admin'))->post(route('equipment.import.preview'), ['file' => $file])
+            ->assertOk()->assertViewHas('valid', 1);
+        $this->post(route('equipment.import.store'))->assertRedirect(route('equipment.index'));
+
+        $this->assertSame($marjKitchen->id, Equipment::where('name', 'Marj oven')->firstOrFail()->department_id);
     }
 }
