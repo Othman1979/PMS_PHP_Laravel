@@ -48,7 +48,7 @@
 <h1>{{ $report->title() }}</h1>
 <p class="meta">
     <span>{{ __('GeneratedAt') }}: <bdi>{{ now()->format('Y-m-d H:i') }}</bdi></span>
-    @foreach ($filters->describe() as $label => $value)
+    @foreach ($report->describe($filters) as $label => $value)
         <span>{{ $label }}: <bdi>{{ $value }}</bdi></span>
     @endforeach
 </p>

@@ -38,6 +38,12 @@ abstract class Report
         yield $this->rows($filters);
     }
 
+    /** @return array<string, string> label => value of what was chosen, for export headers */
+    public function describe(ReportFilters $filters): array
+    {
+        return $filters->describe();
+    }
+
     public function key(): string
     {
         return Str::kebab($this->name());

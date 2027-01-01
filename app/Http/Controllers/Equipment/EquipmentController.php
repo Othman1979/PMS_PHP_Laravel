@@ -11,6 +11,10 @@ use App\Models\ActivityLog;
 use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Equipment;
+use App\Reports\EquipmentListReport;
+use App\Reports\Export\PdfExporter;
+use App\Reports\Export\XlsxExporter;
+use App\Reports\ReportFilters;
 use App\Services\Equipment\QrCodeService;
 use App\Services\FileUploadService;
 use App\Support\Input;
@@ -26,10 +30,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class EquipmentController extends Controller
 {
     private const LABELS_PER_PAGE = 200;
+
+    /** About half a minute of work; Excel has no limit. */
+    private const PDF_ROWS = 2000;
 
     public function __construct(private FileUploadService $files, private QrCodeService $qr) {}
 
@@ -44,6 +52,25 @@ class EquipmentController extends Controller
             'branches' => Branch::isMulti() ? Branch::choices() : collect(),
             'departments' => Department::choices()->when($filters['branchId'], fn (Collection $departments, int $id) => $departments->where('branch_id', $id)),
         ]);
+    }
+
+    public function export(Request $request, string $format): Response|BinaryFileResponse|RedirectResponse
+    {
+        $filters = $this->filters($request);
+        if ($format === 'pdf' && ($count = $this->matching($filters)->count()) > self::PDF_ROWS) {
+            return redirect()->route('equipment.index', $request->query())
+                ->with('err', __('PdfTooLong', ['count' => number_format($count), 'max' => number_format(self::PDF_ROWS)]));
+        }
+
+        $report = new EquipmentListReport($this->matching($filters), array_filter([
+            __('Search') => $filters['q'],
+            __('Branch') => Branch::find($filters['branchId'])?->localized_name,
+            __('Department') => Department::find($filters['departmentId'])?->localized_name,
+            __('Category') => $filters['category']?->label(),
+            __('Status') => $filters['status']?->label(),
+        ], filled(...)));
+
+        return app($format === 'pdf' ? PdfExporter::class : XlsxExporter::class)->response($report, ReportFilters::fromRequest($request, [], null));
     }
 
     public function show(Equipment $equipment): View

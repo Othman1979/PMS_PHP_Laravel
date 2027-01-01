@@ -36,9 +36,9 @@ final readonly class Column
         return new self($key, $label, 'int', total: $total);
     }
 
-    public static function money(string $key, string $label, bool $total = true): self
+    public static function money(string $key, string $label, bool $total = true, bool $visible = true): self
     {
-        return new self($key, $label, 'money', total: $total);
+        return new self($key, $label, 'money', total: $total, visible: $visible);
     }
 
     public static function percent(string $key, string $label): self
