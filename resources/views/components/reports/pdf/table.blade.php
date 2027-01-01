@@ -2,6 +2,10 @@
 @php
     $badgeColors = ['bg-success' => '#107c10', 'bg-danger' => '#c42b1c', 'bg-warning text-dark' => '#9d5d00', 'bg-primary' => '#1c2b45', 'bg-secondary' => '#5a6270', 'bg-dark' => '#141a24', 'bg-info text-dark' => '#0b7285', 'bg-orange' => '#ca5010'];
 @endphp
+{{-- mPDF cannot pack a table with a cell across several columns. --}}
+@if (count($rows) === 0)
+<p class="empty">{{ __('NoData') }}</p>
+@else
 <table @class(['grid', 'dense' => count($columns) > 12]) autosize="1">
     <thead>
         <tr>
@@ -11,7 +15,7 @@
         </tr>
     </thead>
     <tbody>
-        @forelse ($rows as $row)
+        @foreach ($rows as $row)
             <tr>
                 @foreach ($columns as $column)
                     @php $value = $row[$column->key] ?? null; @endphp
@@ -23,10 +27,8 @@
                     @endif
                 @endforeach
             </tr>
-        @empty
-            <tr><td colspan="{{ count($columns) }}" class="empty">{{ __('NoData') }}</td></tr>
-        @endforelse
-        @if ($totals !== [] && count($rows))
+        @endforeach
+        @if ($totals !== [])
             <tr class="total">
                 @foreach ($columns as $column)
                     <td @class(['num' => $column->isNumeric()])>{{ $loop->first ? __('Total') : (isset($totals[$column->key]) ? $column->format($totals[$column->key]) : '') }}</td>
@@ -35,3 +37,4 @@
         @endif
     </tbody>
 </table>
+@endif

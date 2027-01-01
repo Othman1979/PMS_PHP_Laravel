@@ -46,7 +46,7 @@ class XlsxExporter
 
         $writer->startSheet();
         $writer->banner($title, 'title');
-        if ($described = $filters->describe()) {
+        if ($described = $report->describe($filters)) {
             $writer->banner(implode(' · ', array_map(fn (string $label, string $value) => "{$label}: {$value}", array_keys($described), $described)), 'note');
         }
         $writer->banner('', 'note');
